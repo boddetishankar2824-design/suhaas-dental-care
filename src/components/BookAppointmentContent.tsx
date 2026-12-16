@@ -1,0 +1,1073 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import Image from "next/image";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import {
+  BOOKING_STEPS,
+  CLINIC_TIME_SESSIONS,
+  DOCTOR_PROFILE,
+  TREATMENT_OPTIONS,
+  buildAppointmentWhatsAppUrl,
+  formatIsoDateReadable,
+} from "@/data/appointment";
+import { AppointmentCalendar } from "./AppointmentCalendar";
+
+gsap.registerPlugin(ScrollTrigger);
+
+const emptySubscribe = () => () => {};
+
+function useHasMounted() {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+}
+
+interface PatientDetails {
+  fullName: string;
+  phone: string;
+  email: string;
+}
+
+interface StepErrors {
+  fullName?: string;
+  phone?: string;
+  email?: string;
+  treatment?: string;
+  date?: string;
+  time?: string;
+}
+
+export function BookAppointmentContent() {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const stepPanelRef = useRef<HTMLDivElement>(null);
+
+  const [step, setStep] = useState<number>(1);
+  const [maxReachedStep, setMaxReachedStep] = useState<number>(1);
+  const [patient, setPatient] = useState<PatientDetails>({
+    fullName: "",
+    phone: "",
+    email: "",
+  });
+  const [selectedTreatment, setSelectedTreatment] = useState<string>("");
+  const [selectedDate, setSelectedDate] = useState<string>("");
+  const [selectedTime, setSelectedTime] = useState<string>("");
+  const [notes, setNotes] = useState<string>("");
+  const [errors, setErrors] = useState<StepErrors>({});
+  const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
+  const mounted = useHasMounted();
+
+  const nowInfo = useMemo(() => {
+    if (!mounted) return null;
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const dd = String(now.getDate()).padStart(2, "0");
+    return {
+      iso: `${yyyy}-${mm}-${dd}`,
+      minutes: now.getHours() * 60 + now.getMinutes(),
+    };
+  }, [mounted]);
+
+  // Hero entrance & scroll reveals reusing root Lenis instance
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+
+    const mm = gsap.matchMedia();
+    const observers: IntersectionObserver[] = [];
+
+    mm.add("(prefers-reduced-motion: no-preference)", () => {
+      const heroTl = gsap.timeline({ defaults: { ease: "power3.out" } });
+      heroTl
+        .from("[data-book-eyebrow]", {
+          y: 16,
+          opacity: 0,
+          duration: 0.65,
+          clearProps: "transform,opacity",
+        })
+        .from(
+          "[data-book-title]",
+          { y: 24, opacity: 0, duration: 0.85, clearProps: "transform,opacity" },
+          "-=0.4"
+        )
+        .from(
+          "[data-book-sub]",
+          { y: 18, opacity: 0, duration: 0.75, clearProps: "transform,opacity" },
+          "-=0.5"
+        )
+        .from(
+          "[data-book-hero-media]",
+          {
+            y: 24,
+            scale: 0.96,
+            opacity: 0,
+            duration: 0.9,
+            clearProps: "transform,opacity",
+          },
+          "-=0.6"
+        );
+
+      gsap.to("[data-book-float]", {
+        y: -8,
+        duration: 3.8,
+        ease: "sine.inOut",
+        repeat: -1,
+        yoyo: true,
+      });
+
+      const triggerEl = root.querySelector<HTMLElement>("[data-booking-workspace]");
+      if (triggerEl && triggerEl.getBoundingClientRect().top > window.innerHeight * 0.92) {
+        let revealed = false;
+        gsap.set("[data-booking-card]", { y: 24, opacity: 0 });
+        const playReveal = () => {
+          if (revealed) return;
+          revealed = true;
+          gsap.to("[data-booking-card]", {
+            y: 0,
+            opacity: 1,
+            duration: 0.75,
+            stagger: 0.12,
+            ease: "power3.out",
+            clearProps: "transform,opacity",
+          });
+        };
+        ScrollTrigger.create({
+          trigger: triggerEl,
+          start: "top 92%",
+          once: true,
+          onEnter: playReveal,
+          onEnterBack: playReveal,
+        });
+        const obs = new IntersectionObserver(
+          (entries) => {
+            if (entries.some((e) => e.isIntersecting)) {
+              playReveal();
+              obs.disconnect();
+            }
+          },
+          { threshold: 0.05 }
+        );
+        obs.observe(triggerEl);
+        observers.push(obs);
+      }
+
+      const rafId = requestAnimationFrame(() => ScrollTrigger.refresh());
+      return () => {
+        cancelAnimationFrame(rafId);
+        observers.forEach((o) => o.disconnect());
+      };
+    }, root);
+
+    return () => {
+      observers.forEach((o) => o.disconnect());
+      mm.revert();
+    };
+  }, []);
+
+  // Animate step transitions smoothly & refresh ScrollTrigger
+  useEffect(() => {
+    const panel = stepPanelRef.current;
+    const rafId = requestAnimationFrame(() => ScrollTrigger.refresh());
+    if (!panel) return () => cancelAnimationFrame(rafId);
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return () => cancelAnimationFrame(rafId);
+    }
+
+    const tween = gsap.fromTo(
+      panel,
+      { y: 14, opacity: 0 },
+      {
+        y: 0,
+        opacity: 1,
+        duration: 0.4,
+        ease: "power2.out",
+        clearProps: "transform,opacity",
+      }
+    );
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      tween.kill();
+    };
+  }, [step, isSubmitted]);
+
+  const isSelectedDateToday = Boolean(nowInfo && selectedDate === nowInfo.iso);
+
+  const selectedSessionTitle = useMemo(() => {
+    for (const s of CLINIC_TIME_SESSIONS) {
+      if (s.slots.some((slot) => slot.label === selectedTime)) {
+        return `${s.title} (${s.hoursLabel})`;
+      }
+    }
+    return "";
+  }, [selectedTime]);
+
+  const validateStep = (targetStep: number): boolean => {
+    const nextErrors: StepErrors = {};
+
+    if (targetStep === 1) {
+      if (patient.fullName.trim().length < 2) {
+        nextErrors.fullName = "Please enter your full name (at least 2 characters).";
+      }
+      const digits = patient.phone.replace(/\D/g, "");
+      if (digits.length < 10 || digits.length > 13) {
+        nextErrors.phone = "Please enter a valid 10-digit phone number.";
+      }
+      if (patient.email.trim().length > 0) {
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(patient.email.trim())) {
+          nextErrors.email = "Please enter a valid email address or leave it blank.";
+        }
+      }
+    } else if (targetStep === 2) {
+      if (!selectedTreatment) {
+        nextErrors.treatment = "Please choose a treatment to continue.";
+      }
+    } else if (targetStep === 3) {
+      if (!selectedDate) {
+        nextErrors.date = "Please choose an available date (Monday – Saturday).";
+      } else {
+        const [y, m, d] = selectedDate.split("-").map(Number);
+        if (new Date(y, m - 1, d).getDay() === 0) {
+          nextErrors.date = "Suhaas Dental Care is closed on Sundays.";
+        }
+      }
+    } else if (targetStep === 4) {
+      if (!selectedTime) {
+        nextErrors.time = "Please choose a preferred appointment time.";
+      }
+    }
+
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
+
+  const handleNext = () => {
+    if (!validateStep(step)) return;
+    const next = Math.min(5, step + 1);
+    setStep(next);
+    setMaxReachedStep((prev) => Math.max(prev, next));
+  };
+
+  const handleBack = () => {
+    setErrors({});
+    setStep((prev) => Math.max(1, prev - 1));
+  };
+
+  const handleJumpStep = (stepNumber: number) => {
+    if (isSubmitted || stepNumber > maxReachedStep) return;
+    setErrors({});
+    setStep(stepNumber);
+  };
+
+  const handleSelectDate = (isoDate: string) => {
+    setSelectedDate(isoDate);
+    setErrors((prev) => ({ ...prev, date: undefined }));
+    // Clear previously chosen time if it is in the past for Today
+    if (nowInfo && isoDate === nowInfo.iso && selectedTime) {
+      const slot = CLINIC_TIME_SESSIONS.flatMap((s) => s.slots).find(
+        (sl) => sl.label === selectedTime
+      );
+      if (slot && slot.minutesFromMidnight <= nowInfo.minutes) {
+        setSelectedTime("");
+      }
+    }
+  };
+
+  const handleConfirm = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validateStep(1) || !validateStep(2) || !validateStep(3) || !validateStep(4)) {
+      return;
+    }
+    setIsSubmitted(true);
+  };
+
+  const handleStartOver = () => {
+    setIsSubmitted(false);
+    setStep(1);
+    setMaxReachedStep(1);
+    setPatient({ fullName: "", phone: "", email: "" });
+    setSelectedTreatment("");
+    setSelectedDate("");
+    setSelectedTime("");
+    setNotes("");
+    setErrors({});
+  };
+
+  return (
+    <div ref={rootRef} className="relative w-full overflow-hidden">
+      {/* SECTION 1: HERO */}
+      <section
+        aria-label="Book Appointment Hero"
+        className="relative -mt-[70px] w-full overflow-hidden bg-[linear-gradient(180deg,#1a416b_0%,#2d5f92_55%,#447ab0_100%)] pt-[104px] sm:pt-[118px] lg:pt-[126px] pb-12 sm:pb-16"
+      >
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="hero-light-shaft absolute right-[12%] top-[8%] h-[78%] w-[10%] opacity-35 blur-2xl" />
+          <div className="absolute right-[6%] top-[14%] h-[360px] w-[420px] rounded-full bg-cyan-300/20 blur-3xl" />
+          <div className="absolute -left-24 bottom-[10%] h-[300px] w-[300px] rounded-full bg-sky-300/16 blur-3xl" />
+        </div>
+
+        <div className="relative z-10 mx-auto max-w-[1380px] px-5 sm:px-8 lg:px-12">
+          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
+            <div className="lg:col-span-7 text-center lg:text-left">
+              <div
+                data-book-eyebrow
+                className="inline-flex items-center gap-2 rounded-full border border-cyan-200/30 bg-cyan-300/12 px-3.5 py-1.5 backdrop-blur-md"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_8px_#67e8f9]" />
+                <span className="text-[10.5px] font-medium uppercase tracking-[0.2em] text-cyan-100">
+                  BOOK APPOINTMENT • SUHAAS DENTAL CARE
+                </span>
+              </div>
+
+              <h1
+                data-book-title
+                className="mt-4 text-[34px] sm:text-[46px] lg:text-[52px] xl:text-[56px] font-semibold tracking-[-0.025em] leading-[1.09] text-white drop-shadow-[0_4px_24px_rgba(8,24,44,0.28)]"
+              >
+                Your journey to a healthier smile starts here.
+              </h1>
+
+              <p
+                data-book-sub
+                className="mx-auto lg:mx-0 mt-4 max-w-[540px] text-[15.5px] sm:text-[17px] font-normal leading-[1.6] text-white/88"
+              >
+                Schedule your visit with Suhaas Dental Care.
+              </p>
+            </div>
+
+            {/* Right Dental Visual */}
+            <div data-book-hero-media className="lg:col-span-5 flex justify-center">
+              <div className="relative w-full max-w-[420px] rounded-[28px] border border-cyan-200/30 bg-[#0f2c49]/65 p-5 sm:p-6 backdrop-blur-xl shadow-[0_26px_64px_rgba(6,22,40,0.4)]">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-1/2 top-1/2 h-52 w-52 -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-300/24 blur-3xl"
+                />
+                <div className="relative flex items-center gap-5">
+                  <div
+                    data-book-float
+                    className="relative h-28 w-20 sm:h-32 sm:w-24 shrink-0"
+                  >
+                    <Image
+                      src="/images/molar-tooth.webp"
+                      alt="3D white ceramic molar visual for Suhaas Dental Care appointment booking"
+                      width={465}
+                      height={710}
+                      preload={true}
+                      sizes="96px"
+                      className="tooth-enamel-filter h-full w-full object-contain"
+                    />
+                  </div>
+                  <div className="text-left">
+                    <span className="inline-block rounded-full border border-cyan-200/30 bg-cyan-300/12 px-2.5 py-0.5 text-[10.5px] font-medium uppercase tracking-[0.14em] text-cyan-100">
+                      Mon – Sat
+                    </span>
+                    <p className="mt-2 text-[16px] font-semibold text-white">
+                      {DOCTOR_PROFILE.name}
+                    </p>
+                    <p className="text-[12.5px] font-medium text-cyan-100/90">
+                      {DOCTOR_PROFILE.credentials}
+                    </p>
+                    <p className="mt-1 text-[12px] text-white/75">
+                      {DOCTOR_PROFILE.center}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 2: MULTI-STEP BOOKING WORKSPACE + DOCTOR & SUMMARY SIDEBAR */}
+      <section
+        data-booking-workspace
+        aria-label="Appointment Booking Form"
+        className="relative w-full bg-gradient-to-b from-[#447ab0] via-[#275482] to-[#1a3d61] py-12 sm:py-16 lg:py-20"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(50%_50%_at_50%_20%,rgba(143,225,255,0.14),transparent_72%)]"
+        />
+
+        <div className="relative z-10 mx-auto max-w-[1380px] px-5 sm:px-8 lg:px-12">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+            {/* Left 8 Cols: Multi-Step Booking Card or Demo Confirmation */}
+            <div data-booking-card className="lg:col-span-8">
+              <div className="rounded-[30px] border border-white/24 bg-[#103253]/70 p-5 sm:p-8 lg:p-9 backdrop-blur-xl shadow-[0_28px_68px_rgba(6,22,40,0.36),inset_0_1px_0_rgba(255,255,255,0.18)]">
+                {!isSubmitted && (
+                  /* Step Progress Header */
+                  <nav aria-label="Booking progress" className="pb-6 border-b border-white/14">
+                    <ol className="grid grid-cols-5 gap-2">
+                      {BOOKING_STEPS.map((item) => {
+                        const isActive = step === item.number;
+                        const isCompleted =
+                          item.number < step ||
+                          (item.number <= maxReachedStep && item.number !== step);
+                        const isClickable = item.number <= maxReachedStep;
+
+                        return (
+                          <li key={item.number}>
+                            <button
+                              type="button"
+                              disabled={!isClickable}
+                              onClick={() => handleJumpStep(item.number)}
+                              aria-current={isActive ? "step" : undefined}
+                              className={`flex w-full flex-col items-center gap-1.5 rounded-2xl px-1.5 py-2.5 text-center transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${
+                                isActive
+                                  ? "bg-white text-[#103354] shadow-[0_8px_22px_rgba(165,243,252,0.3)]"
+                                  : isCompleted
+                                  ? "cursor-pointer bg-cyan-300/18 text-cyan-100 border border-cyan-200/30 hover:bg-cyan-300/26"
+                                  : "cursor-not-allowed bg-white/[0.05] text-white/45"
+                              }`}
+                            >
+                              <span
+                                className={`flex h-6 w-6 items-center justify-center rounded-full text-[11.5px] font-semibold ${
+                                  isActive
+                                    ? "bg-[#103354] text-white"
+                                    : isCompleted
+                                    ? "bg-cyan-200/25 text-white"
+                                    : "bg-white/10 text-white/55"
+                                }`}
+                              >
+                                {item.number < step ? "✓" : item.number}
+                              </span>
+                              <span className="text-[11px] sm:text-[12px] font-medium truncate max-w-full">
+                                {item.label}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </nav>
+                )}
+
+                {/* Animated Step Content Container */}
+                <div ref={stepPanelRef} className={isSubmitted ? "" : "pt-7"}>
+                  {isSubmitted ? (
+                    /* CONFIRMATION EXPERIENCE (Clearly labeled Demo Submission) */
+                    <div role="status" aria-live="polite" className="text-center sm:text-left">
+                      <div className="inline-flex items-center gap-2 rounded-full border border-cyan-200/40 bg-cyan-300/16 px-3.5 py-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-cyan-100">
+                        <span className="h-2 w-2 rounded-full bg-cyan-300 shadow-[0_0_8px_#67e8f9]" />
+                        Demo Submission Preview • Not Yet Reserved
+                      </div>
+
+                      <h2 className="mt-4 text-[26px] sm:text-[32px] font-semibold tracking-[-0.02em] text-white">
+                        Appointment Request Summary
+                      </h2>
+
+                      <p className="mt-2 text-[14.5px] leading-[1.65] text-white/82">
+                        This is a frontend demo preview (no live booking API is connected, so no
+                        appointment slot has been reserved yet). Review your details below or send
+                        them directly to {DOCTOR_PROFILE.clinicName} via WhatsApp or phone.
+                      </p>
+
+                      {/* Submitted Details Card */}
+                      <div className="mt-6 grid grid-cols-1 gap-4 rounded-2xl border border-white/18 bg-[#0b253f]/65 p-5 sm:p-6 sm:grid-cols-2 text-left">
+                        <div>
+                          <p className="text-[11px] uppercase tracking-[0.14em] text-cyan-200/75">
+                            Patient Name
+                          </p>
+                          <p className="mt-1 text-[15px] font-semibold text-white">
+                            {patient.fullName}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] uppercase tracking-[0.14em] text-cyan-200/75">
+                            Phone Number
+                          </p>
+                          <p className="mt-1 text-[15px] font-semibold text-white">
+                            {patient.phone}
+                          </p>
+                        </div>
+                        {patient.email && (
+                          <div>
+                            <p className="text-[11px] uppercase tracking-[0.14em] text-cyan-200/75">
+                              Email Address
+                            </p>
+                            <p className="mt-1 text-[14.5px] text-white/90">
+                              {patient.email}
+                            </p>
+                          </div>
+                        )}
+                        <div>
+                          <p className="text-[11px] uppercase tracking-[0.14em] text-cyan-200/75">
+                            Selected Treatment
+                          </p>
+                          <p className="mt-1 text-[15px] font-semibold text-cyan-100">
+                            {selectedTreatment}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] uppercase tracking-[0.14em] text-cyan-200/75">
+                            Preferred Date
+                          </p>
+                          <p className="mt-1 text-[15px] font-semibold text-white">
+                            {formatIsoDateReadable(selectedDate)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] uppercase tracking-[0.14em] text-cyan-200/75">
+                            Preferred Time
+                          </p>
+                          <p className="mt-1 text-[15px] font-semibold text-white">
+                            {selectedTime}
+                          </p>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <p className="text-[11px] uppercase tracking-[0.14em] text-cyan-200/75">
+                            Doctor
+                          </p>
+                          <p className="mt-1 text-[14.5px] text-white/92">
+                            {DOCTOR_PROFILE.name}, {DOCTOR_PROFILE.credentials} —{" "}
+                            {DOCTOR_PROFILE.center}
+                          </p>
+                        </div>
+                        {notes.trim() && (
+                          <div className="sm:col-span-2">
+                            <p className="text-[11px] uppercase tracking-[0.14em] text-cyan-200/75">
+                              Additional Notes
+                            </p>
+                            <p className="mt-1 text-[14px] text-white/85">{notes.trim()}</p>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Real Clinic Follow-Up Actions */}
+                      <div className="mt-7 flex flex-wrap items-center justify-center sm:justify-start gap-3">
+                        <a
+                          href={buildAppointmentWhatsAppUrl({
+                            fullName: patient.fullName.trim(),
+                            phone: patient.phone.trim(),
+                            email: patient.email.trim(),
+                            treatment: selectedTreatment,
+                            date: selectedDate,
+                            time: selectedTime,
+                            notes: notes.trim(),
+                          })}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-6 py-3.5 text-[14px] font-semibold text-[#103354] shadow-[0_12px_30px_rgba(6,22,40,0.3)] transition-all duration-300 hover:bg-cyan-50 hover:-translate-y-0.5"
+                        >
+                          <span>Send Request on WhatsApp</span>
+                        </a>
+
+                        <a
+                          href={DOCTOR_PROFILE.phoneHref}
+                          className="inline-flex items-center justify-center rounded-full border border-white/25 bg-white/12 px-6 py-3.5 text-[13.5px] font-medium text-white transition-colors hover:bg-white/20"
+                        >
+                          Call {DOCTOR_PROFILE.phoneDisplay}
+                        </a>
+
+                        <button
+                          type="button"
+                          onClick={handleStartOver}
+                          className="cursor-pointer inline-flex items-center justify-center rounded-full border border-white/18 px-5 py-3.5 text-[13px] font-medium text-cyan-100 transition-colors hover:bg-white/10"
+                        >
+                          Start New Demo Request
+                        </button>
+                      </div>
+                    </div>
+                  ) : step === 1 ? (
+                    /* STEP 1: PATIENT DETAILS */
+                    <div>
+                      <h2 className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.02em] text-white">
+                        Step 1 — Patient Details
+                      </h2>
+                      <p className="mt-1.5 text-[14px] text-white/78">
+                        Tell us who the visit is for so we can prepare your consultation summary.
+                      </p>
+
+                      <div className="mt-6 space-y-4">
+                        <div>
+                          <label
+                            htmlFor="book-full-name"
+                            className="block text-[13px] font-medium text-white/90"
+                          >
+                            Full Name <span className="text-cyan-200">*</span>
+                          </label>
+                          <input
+                            id="book-full-name"
+                            type="text"
+                            autoComplete="name"
+                            value={patient.fullName}
+                            onChange={(e) => {
+                              setPatient((p) => ({ ...p, fullName: e.target.value }));
+                              if (errors.fullName) setErrors((er) => ({ ...er, fullName: undefined }));
+                            }}
+                            aria-invalid={Boolean(errors.fullName)}
+                            placeholder="Enter your full name"
+                            className="mt-1.5 w-full rounded-xl border border-white/22 bg-[#0b253f]/60 px-4 py-3 text-[14.5px] text-white placeholder:text-white/45 focus:border-cyan-200/75 focus:outline-none focus:ring-2 focus:ring-cyan-200/35"
+                          />
+                          {errors.fullName && (
+                            <p className="mt-1.5 text-[12.5px] text-cyan-200">{errors.fullName}</p>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                          <div>
+                            <label
+                              htmlFor="book-phone"
+                              className="block text-[13px] font-medium text-white/90"
+                            >
+                              Phone Number <span className="text-cyan-200">*</span>
+                            </label>
+                            <input
+                              id="book-phone"
+                              type="tel"
+                              autoComplete="tel"
+                              value={patient.phone}
+                              onChange={(e) => {
+                                setPatient((p) => ({ ...p, phone: e.target.value }));
+                                if (errors.phone) setErrors((er) => ({ ...er, phone: undefined }));
+                              }}
+                              aria-invalid={Boolean(errors.phone)}
+                              placeholder="e.g. 094923 44288"
+                              className="mt-1.5 w-full rounded-xl border border-white/22 bg-[#0b253f]/60 px-4 py-3 text-[14.5px] text-white placeholder:text-white/45 focus:border-cyan-200/75 focus:outline-none focus:ring-2 focus:ring-cyan-200/35"
+                            />
+                            {errors.phone && (
+                              <p className="mt-1.5 text-[12.5px] text-cyan-200">{errors.phone}</p>
+                            )}
+                          </div>
+
+                          <div>
+                            <label
+                              htmlFor="book-email"
+                              className="block text-[13px] font-medium text-white/90"
+                            >
+                              Email Address{" "}
+                              <span className="text-white/55 font-normal">(optional)</span>
+                            </label>
+                            <input
+                              id="book-email"
+                              type="email"
+                              autoComplete="email"
+                              value={patient.email}
+                              onChange={(e) => {
+                                setPatient((p) => ({ ...p, email: e.target.value }));
+                                if (errors.email) setErrors((er) => ({ ...er, email: undefined }));
+                              }}
+                              aria-invalid={Boolean(errors.email)}
+                              placeholder="you@example.com"
+                              className="mt-1.5 w-full rounded-xl border border-white/22 bg-[#0b253f]/60 px-4 py-3 text-[14.5px] text-white placeholder:text-white/45 focus:border-cyan-200/75 focus:outline-none focus:ring-2 focus:ring-cyan-200/35"
+                            />
+                            {errors.email && (
+                              <p className="mt-1.5 text-[12.5px] text-cyan-200">{errors.email}</p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-8 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={handleNext}
+                          className="cursor-pointer inline-flex items-center justify-center gap-2 rounded-full bg-white px-7 py-3.5 text-[14px] font-semibold text-[#103354] shadow-[0_12px_30px_rgba(6,22,40,0.3)] transition-all duration-200 hover:bg-cyan-50 hover:-translate-y-0.5"
+                        >
+                          <span>Continue to Treatment</span>
+                          <span aria-hidden="true">→</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : step === 2 ? (
+                    /* STEP 2: SELECT TREATMENT */
+                    <div>
+                      <h2 className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.02em] text-white">
+                        Step 2 — Select Treatment
+                      </h2>
+                      <p className="mt-1.5 text-[14px] text-white/78">
+                        Choose the primary dental service you would like to discuss.
+                      </p>
+
+                      <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {TREATMENT_OPTIONS.map((option) => {
+                          const isSelected = selectedTreatment === option.label;
+                          return (
+                            <button
+                              key={option.id}
+                              type="button"
+                              aria-pressed={isSelected}
+                              onClick={() => {
+                                setSelectedTreatment(option.label);
+                                setErrors((er) => ({ ...er, treatment: undefined }));
+                              }}
+                              className={`cursor-pointer group flex items-start justify-between gap-3 rounded-2xl border p-4 text-left transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${
+                                isSelected
+                                  ? "border-cyan-200/80 bg-white text-[#103354] shadow-[0_12px_28px_rgba(165,243,252,0.28)]"
+                                  : "border-white/18 bg-[#0b253f]/55 text-white hover:border-cyan-200/45 hover:bg-white/14"
+                              }`}
+                            >
+                              <div>
+                                <p className="text-[15px] font-semibold leading-snug">
+                                  {option.label}
+                                </p>
+                                <p
+                                  className={`mt-1 text-[12.5px] leading-snug ${
+                                    isSelected ? "text-[#365573]" : "text-white/72"
+                                  }`}
+                                >
+                                  {option.subtitle}
+                                </p>
+                              </div>
+                              <span
+                                className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold ${
+                                  isSelected
+                                    ? "border-[#103354] bg-[#103354] text-white"
+                                    : "border-white/25 text-transparent"
+                                }`}
+                              >
+                                ✓
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {errors.treatment && (
+                        <p className="mt-3 text-[12.5px] text-cyan-200">{errors.treatment}</p>
+                      )}
+
+                      <div className="mt-8 flex items-center justify-between gap-3">
+                        <button
+                          type="button"
+                          onClick={handleBack}
+                          className="cursor-pointer rounded-full border border-white/24 bg-white/10 px-6 py-3 text-[13.5px] font-medium text-white transition-colors hover:bg-white/18"
+                        >
+                          ← Back
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleNext}
+                          className="cursor-pointer inline-flex items-center justify-center gap-2 rounded-full bg-white px-7 py-3.5 text-[14px] font-semibold text-[#103354] shadow-[0_12px_30px_rgba(6,22,40,0.3)] transition-all duration-200 hover:bg-cyan-50 hover:-translate-y-0.5"
+                        >
+                          <span>Continue to Date</span>
+                          <span aria-hidden="true">→</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : step === 3 ? (
+                    /* STEP 3: SELECT APPOINTMENT DATE */
+                    <div>
+                      <h2 className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.02em] text-white">
+                        Step 3 — Select Appointment Date
+                      </h2>
+                      <p className="mt-1.5 text-[14px] text-white/78">
+                        Choose an upcoming day from Monday to Saturday (clinic is closed on
+                        Sundays).
+                      </p>
+
+                      <div className="mt-6">
+                        <AppointmentCalendar
+                          selectedDate={selectedDate}
+                          onSelectDate={handleSelectDate}
+                        />
+                      </div>
+
+                      {selectedDate && (
+                        <p className="mt-4 text-[13.5px] font-medium text-cyan-100">
+                          Selected date: {formatIsoDateReadable(selectedDate)}
+                        </p>
+                      )}
+
+                      {errors.date && (
+                        <p className="mt-3 text-[12.5px] text-cyan-200">{errors.date}</p>
+                      )}
+
+                      <div className="mt-8 flex items-center justify-between gap-3">
+                        <button
+                          type="button"
+                          onClick={handleBack}
+                          className="cursor-pointer rounded-full border border-white/24 bg-white/10 px-6 py-3 text-[13.5px] font-medium text-white transition-colors hover:bg-white/18"
+                        >
+                          ← Back
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleNext}
+                          className="cursor-pointer inline-flex items-center justify-center gap-2 rounded-full bg-white px-7 py-3.5 text-[14px] font-semibold text-[#103354] shadow-[0_12px_30px_rgba(6,22,40,0.3)] transition-all duration-200 hover:bg-cyan-50 hover:-translate-y-0.5"
+                        >
+                          <span>Continue to Time</span>
+                          <span aria-hidden="true">→</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : step === 4 ? (
+                    /* STEP 4: SELECT APPOINTMENT TIME */
+                    <div>
+                      <h2 className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.02em] text-white">
+                        Step 4 — Select Preferred Time
+                      </h2>
+                      <p className="mt-1.5 text-[14px] text-white/78">
+                        Select a preferred time within Monday – Saturday clinic hours. Preferences
+                        are subject to clinic confirmation.
+                      </p>
+
+                      <div className="mt-6 space-y-6">
+                        {CLINIC_TIME_SESSIONS.map((session) => (
+                          <div
+                            key={session.id}
+                            className="rounded-2xl border border-white/18 bg-[#0b253f]/55 p-4 sm:p-5"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/12">
+                              <h3 className="text-[15px] font-semibold text-white">
+                                {session.title}
+                              </h3>
+                              <span className="rounded-full border border-cyan-200/30 bg-cyan-300/14 px-3 py-0.5 text-[11.5px] font-medium text-cyan-100">
+                                {session.hoursLabel}
+                              </span>
+                            </div>
+
+                            <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                              {session.slots.map((slot) => {
+                                const isPastSlotToday = Boolean(
+                                  isSelectedDateToday &&
+                                    nowInfo &&
+                                    slot.minutesFromMidnight <= nowInfo.minutes
+                                );
+                                const isSelected =
+                                  selectedTime === slot.label && !isPastSlotToday;
+
+                                return (
+                                  <button
+                                    key={slot.label}
+                                    type="button"
+                                    disabled={isPastSlotToday}
+                                    aria-pressed={isSelected}
+                                    onClick={() => {
+                                      setSelectedTime(slot.label);
+                                      setErrors((er) => ({ ...er, time: undefined }));
+                                    }}
+                                    className={`rounded-xl border px-3 py-2.5 text-[13.5px] font-medium transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${
+                                      isSelected
+                                        ? "border-white bg-white text-[#103354] font-semibold shadow-[0_8px_20px_rgba(165,243,252,0.32)]"
+                                        : isPastSlotToday
+                                        ? "cursor-not-allowed border-white/10 bg-white/[0.03] text-white/30 line-through"
+                                        : "cursor-pointer border-white/20 bg-white/10 text-white/90 hover:border-cyan-200/45 hover:bg-white/18"
+                                    }`}
+                                  >
+                                    {slot.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {errors.time && (
+                        <p className="mt-3 text-[12.5px] text-cyan-200">{errors.time}</p>
+                      )}
+
+                      <div className="mt-8 flex items-center justify-between gap-3">
+                        <button
+                          type="button"
+                          onClick={handleBack}
+                          className="cursor-pointer rounded-full border border-white/24 bg-white/10 px-6 py-3 text-[13.5px] font-medium text-white transition-colors hover:bg-white/18"
+                        >
+                          ← Back
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleNext}
+                          className="cursor-pointer inline-flex items-center justify-center gap-2 rounded-full bg-white px-7 py-3.5 text-[14px] font-semibold text-[#103354] shadow-[0_12px_30px_rgba(6,22,40,0.3)] transition-all duration-200 hover:bg-cyan-50 hover:-translate-y-0.5"
+                        >
+                          <span>Review Summary</span>
+                          <span aria-hidden="true">→</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    /* STEP 5: ADDITIONAL INFORMATION + SUMMARY + CONFIRM */
+                    <form onSubmit={handleConfirm}>
+                      <h2 className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.02em] text-white">
+                        Step 5 — Additional Info & Review
+                      </h2>
+                      <p className="mt-1.5 text-[14px] text-white/78">
+                        Add any optional notes for your visit and verify your selected appointment
+                        summary below.
+                      </p>
+
+                      <div className="mt-5">
+                        <label
+                          htmlFor="book-notes"
+                          className="block text-[13px] font-medium text-white/90"
+                        >
+                          Message or Reason for Visit{" "}
+                          <span className="text-white/55 font-normal">(optional)</span>
+                        </label>
+                        <textarea
+                          id="book-notes"
+                          rows={3}
+                          value={notes}
+                          onChange={(e) => setNotes(e.target.value)}
+                          placeholder="Share any symptoms, questions, or comfort preferences..."
+                          className="mt-1.5 w-full resize-none rounded-xl border border-white/22 bg-[#0b253f]/60 px-4 py-3 text-[14px] text-white placeholder:text-white/45 focus:border-cyan-200/75 focus:outline-none focus:ring-2 focus:ring-cyan-200/35"
+                        />
+                      </div>
+
+                      {/* Complete Summary Card */}
+                      <div className="mt-6 rounded-2xl border border-cyan-200/30 bg-[#0b253f]/70 p-5 sm:p-6">
+                        <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-cyan-200/90">
+                          Appointment Summary
+                        </p>
+                        <dl className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 text-[14px]">
+                          <div>
+                            <dt className="text-[11.5px] text-white/60">Patient</dt>
+                            <dd className="font-semibold text-white">{patient.fullName}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-[11.5px] text-white/60">Phone</dt>
+                            <dd className="font-semibold text-white">{patient.phone}</dd>
+                          </div>
+                          {patient.email && (
+                            <div>
+                              <dt className="text-[11.5px] text-white/60">Email</dt>
+                              <dd className="text-white/90">{patient.email}</dd>
+                            </div>
+                          )}
+                          <div>
+                            <dt className="text-[11.5px] text-white/60">Treatment</dt>
+                            <dd className="font-semibold text-cyan-100">{selectedTreatment}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-[11.5px] text-white/60">Date</dt>
+                            <dd className="font-semibold text-white">
+                              {formatIsoDateReadable(selectedDate)}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-[11.5px] text-white/60">Preferred Time</dt>
+                            <dd className="font-semibold text-white">
+                              {selectedTime}
+                              {selectedSessionTitle ? ` • ${selectedSessionTitle}` : ""}
+                            </dd>
+                          </div>
+                        </dl>
+                      </div>
+
+                      <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+                        <button
+                          type="button"
+                          onClick={handleBack}
+                          className="cursor-pointer rounded-full border border-white/24 bg-white/10 px-6 py-3 text-[13.5px] font-medium text-white transition-colors hover:bg-white/18"
+                        >
+                          ← Back
+                        </button>
+                        <button
+                          type="submit"
+                          className="cursor-pointer inline-flex items-center justify-center gap-2 rounded-full bg-white px-8 py-3.5 text-[14.5px] font-semibold text-[#103354] shadow-[0_14px_34px_rgba(6,22,40,0.34)] transition-all duration-200 hover:bg-cyan-50 hover:-translate-y-0.5 hover:shadow-[0_18px_40px_rgba(165,243,252,0.36)]"
+                        >
+                          <span>Confirm Appointment</span>
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Right 4 Cols: Doctor Information & Clinic Hours Sidebar */}
+            <aside data-booking-card className="lg:col-span-4 space-y-6">
+              {/* Doctor Information Card */}
+              <div className="rounded-[28px] border border-white/22 bg-white/12 p-6 sm:p-7 backdrop-blur-xl shadow-[0_22px_54px_rgba(6,22,40,0.28),inset_0_1px_0_rgba(255,255,255,0.18)]">
+                <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-cyan-200/90">
+                  YOUR DOCTOR
+                </p>
+
+                <div className="mt-4 flex items-center gap-4">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-cyan-200/35 bg-[#113557]/80 text-cyan-100">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.65"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-6 w-6"
+                      aria-hidden="true"
+                    >
+                      <circle cx="12" cy="8" r="3.5" />
+                      <path d="M5 19.5c.8-3.3 3.5-5 7-5s6.2 1.7 7 5" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h2 className="text-[18px] font-semibold text-white">
+                      {DOCTOR_PROFILE.name}
+                    </h2>
+                    <p className="text-[13px] font-medium text-cyan-100">
+                      {DOCTOR_PROFILE.credentials}
+                    </p>
+                  </div>
+                </div>
+
+                <p className="mt-4 rounded-xl border border-white/16 bg-[#0f2f4f]/50 px-4 py-2.5 text-[13.5px] font-medium text-white/90">
+                  {DOCTOR_PROFILE.center}
+                </p>
+
+                <div className="mt-5 border-t border-white/14 pt-4">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-cyan-100/80">
+                    Clinic Timings
+                  </p>
+                  <ul className="mt-2 space-y-1.5 text-[13px] leading-[1.55] text-white/84">
+                    {DOCTOR_PROFILE.hoursSummary.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="mt-5 border-t border-white/14 pt-4">
+                  <a
+                    href={DOCTOR_PROFILE.phoneHref}
+                    className="inline-flex items-center gap-2 text-[14px] font-semibold text-cyan-100 hover:text-white transition-colors"
+                  >
+                    <span>Call {DOCTOR_PROFILE.phoneDisplay}</span>
+                  </a>
+                </div>
+              </div>
+
+              {/* Live Selection Snapshot */}
+              {!isSubmitted && (
+                <div className="rounded-[28px] border border-cyan-200/25 bg-[#0f2e4c]/65 p-6 backdrop-blur-xl">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-cyan-200/85">
+                    Selected So Far
+                  </p>
+                  <dl className="mt-3.5 space-y-3 text-[13.5px]">
+                    <div className="flex justify-between gap-3 border-b border-white/10 pb-2">
+                      <dt className="text-white/60">Patient</dt>
+                      <dd className="font-medium text-white text-right truncate max-w-[180px]">
+                        {patient.fullName.trim() || "—"}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3 border-b border-white/10 pb-2">
+                      <dt className="text-white/60">Treatment</dt>
+                      <dd className="font-medium text-cyan-100 text-right">
+                        {selectedTreatment || "—"}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3 border-b border-white/10 pb-2">
+                      <dt className="text-white/60">Date</dt>
+                      <dd className="font-medium text-white text-right">
+                        {selectedDate ? formatIsoDateReadable(selectedDate) : "—"}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-white/60">Time</dt>
+                      <dd className="font-medium text-white text-right">
+                        {selectedTime || "—"}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+              )}
+            </aside>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
