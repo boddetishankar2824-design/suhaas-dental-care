@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
-import Link from "next/link";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ToothHologram } from "./ToothHologram";
+import { scrollToSection } from "./SmoothScroll";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -203,7 +203,7 @@ export function HeroSection() {
   }, []);
 
   const handleScrollExplore = () => {
-    window.scrollBy({ top: Math.min(180, window.innerHeight * 0.25), behavior: "smooth" });
+    scrollToSection("about");
   };
 
   return (
@@ -376,14 +376,18 @@ export function HeroSection() {
         <div className="relative flex flex-col items-center justify-center">
           {/* Primary Consultation CTA */}
           <div data-hero-bottom>
-            <Link
+            <a
               id="consultation"
-              href="/book-appointment"
+              href="#appointment"
+              onClick={(e) => {
+                e.preventDefault();
+                scrollToSection("appointment");
+              }}
               className="group relative inline-flex items-center justify-center gap-2.5 rounded-full bg-[#103354]/94 px-8 py-3.5 sm:px-9 sm:py-4 text-[14px] sm:text-[14.5px] font-medium tracking-[0.01em] text-white border border-white/20 shadow-[0_16px_38px_rgba(8,29,51,0.32),inset_0_1px_0_rgba(255,255,255,0.22)] backdrop-blur-md transition-all duration-300 hover:bg-[#15426b] hover:border-cyan-200/50 hover:-translate-y-0.5 hover:shadow-[0_20px_44px_rgba(34,211,238,0.28)] active:translate-y-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/80"
             >
               <span>Book a Consultation</span>
               <span className="h-1.5 w-1.5 rounded-full bg-cyan-300/85 opacity-0 -ml-1.5 transition-all duration-300 group-hover:opacity-100 group-hover:ml-0 shadow-[0_0_8px_#67e8f9]" />
-            </Link>
+            </a>
           </div>
 
           {/* Treatment Category Subtitle */}

@@ -1,20 +1,18 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import Image from "next/image";
-import Link from "next/link";
+import React, { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import {
-  SERVICE_CATEGORIES,
   SERVICES_DATA,
   WHY_CHOOSE_ITEMS,
-  type ServiceCategory,
   type WhyChooseItem,
 } from "@/data/services";
+import { registerSafeReveal } from "@/lib/useSectionReveal";
 import { ServiceCard } from "./ServiceCard";
 
 gsap.registerPlugin(ScrollTrigger);
+ScrollTrigger.config({ ignoreMobileResize: true });
 
 function BenefitIcon({ name }: { name: WhyChooseItem["icon"] }) {
   switch (name) {
@@ -53,466 +51,221 @@ function BenefitIcon({ name }: { name: WhyChooseItem["icon"] }) {
 }
 
 export function ServicesContent() {
-  const rootRef = useRef<HTMLDivElement>(null);
-  const gridRef = useRef<HTMLDivElement>(null);
-  const [activeCategory, setActiveCategory] =
-    useState<ServiceCategory>("All Services");
+  const rootRef = useRef<HTMLElement>(null);
+  const pinStageRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const progressBarRef = useRef<HTMLDivElement>(null);
+  const progressCountRef = useRef<HTMLSpanElement>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const hasInteractedFilter = useRef(false);
 
-  const filteredServices = useMemo(() => {
-    if (activeCategory === "All Services") return SERVICES_DATA;
-    return SERVICES_DATA.filter((item) => item.category === activeCategory);
-  }, [activeCategory]);
+  const updateProgressIndicator = (ratio: number) => {
+    const clamped = Math.min(1, Math.max(0, ratio));
+    if (progressBarRef.current) {
+      progressBarRef.current.style.transform = `scaleX(${Math.max(0.08, clamped)})`;
+    }
+    if (progressCountRef.current) {
+      const idx = Math.min(
+        SERVICES_DATA.length,
+        Math.floor(clamped * SERVICES_DATA.length) + 1
+      );
+      progressCountRef.current.textContent = String(idx).padStart(2, "0");
+    }
+  };
 
-  // Initial Hero & ScrollTrigger reveals (reusing single existing Lenis instance)
   useEffect(() => {
     const root = rootRef.current;
-    if (!root) return;
+    const pinStage = pinStageRef.current;
+    const viewport = viewportRef.current;
+    const track = trackRef.current;
+    if (!root || !pinStage || !viewport || !track) return;
 
     const mm = gsap.matchMedia();
-    const observers: IntersectionObserver[] = [];
 
+    // Unified pinned vertical-scroll-to-horizontal animation across Mobile, Tablet, and Desktop
     mm.add("(prefers-reduced-motion: no-preference)", () => {
-      const heroTl = gsap.timeline({ defaults: { ease: "power3.out" } });
-      heroTl
-        .from("[data-services-eyebrow]", {
-          y: 16,
-          opacity: 0,
-          duration: 0.65,
-          clearProps: "transform,opacity",
-        })
-        .from(
-          "[data-services-title]",
-          { y: 24, opacity: 0, duration: 0.85, clearProps: "transform,opacity" },
-          "-=0.4"
-        )
-        .from(
-          "[data-services-sub]",
-          { y: 18, opacity: 0, duration: 0.75, clearProps: "transform,opacity" },
-          "-=0.5"
-        )
-        .from(
-          "[data-services-cta]",
-          { y: 14, opacity: 0, duration: 0.7, clearProps: "transform,opacity" },
-          "-=0.45"
-        )
-        .from(
-          "[data-services-hero-media]",
-          {
-            y: 24,
-            scale: 0.97,
-            opacity: 0,
-            duration: 0.9,
-            clearProps: "transform,opacity",
-          },
-          "-=0.75"
-        );
+      const cleanups = [
+        registerSafeReveal(root, "[data-services-reveal]", { y: 18, opacity: 0 }, 0.08),
+        registerSafeReveal(root, "[data-why-card]", { y: 20, opacity: 0 }, 0.09),
+      ];
 
-      gsap.fromTo(
-        "[data-services-scan]",
-        { yPercent: -15, opacity: 0.2 },
-        {
-          yPercent: 460,
-          opacity: 0.75,
-          duration: 4.2,
-          ease: "sine.inOut",
-          repeat: -1,
-          yoyo: true,
-        }
-      );
+      viewport.scrollLeft = 0;
 
-      const revealGroup = (
-        selector: string,
-        triggerSelector: string,
-        fromVars: gsap.TweenVars,
-        stagger = 0
-      ) => {
-        const targets = gsap.utils.toArray<HTMLElement>(selector, root);
-        const triggerEl = root.querySelector<HTMLElement>(triggerSelector) ?? targets[0];
-        if (!targets.length || !triggerEl) return;
+      const getScrollDistance = () =>
+        Math.max(0, track.scrollWidth - viewport.clientWidth);
 
-        const rect = triggerEl.getBoundingClientRect();
-        if (rect.top <= window.innerHeight * 0.92) return;
-
-        let revealed = false;
-        gsap.set(targets, fromVars);
-
-        const playReveal = () => {
-          if (revealed) return;
-          revealed = true;
-          gsap.to(targets, {
-            x: 0,
-            y: 0,
-            scale: 1,
-            opacity: 1,
-            duration: 0.75,
-            stagger,
-            ease: "power3.out",
-            clearProps: "transform,opacity",
-          });
-        };
-
-        ScrollTrigger.create({
-          trigger: triggerEl,
-          start: "top 92%",
-          once: true,
-          onEnter: playReveal,
-          onEnterBack: playReveal,
-        });
-
-        const observer = new IntersectionObserver(
-          (entries) => {
-            if (entries.some((entry) => entry.isIntersecting)) {
-              playReveal();
-              observer.disconnect();
-            }
-          },
-          { threshold: 0.05 }
-        );
-        observer.observe(triggerEl);
-        observers.push(observer);
+      const getScrubDuration = () => {
+        const distance = getScrollDistance();
+        const isCompact = window.innerWidth < 1024;
+        return Math.max(520, Math.round(isCompact ? distance * 0.72 : distance));
       };
 
-      revealGroup("[data-filter-bar]", "[data-section-catalog]", {
-        y: 18,
-        opacity: 0,
+      const tween = gsap.to(track, {
+        x: () => -getScrollDistance(),
+        ease: "none",
+        scrollTrigger: {
+          trigger: pinStage,
+          start: "top top",
+          end: () => `+=${getScrubDuration()}`,
+          pin: true,
+          pinSpacing: true,
+          scrub: 0.65,
+          anticipatePin: 1,
+          invalidateOnRefresh: true,
+          onUpdate: (self) => updateProgressIndicator(self.progress),
+        },
       });
-      revealGroup(
-        "[data-service-card]",
-        "[data-services-grid]",
-        { y: 24, opacity: 0 },
-        0.1
-      );
-      revealGroup(
-        "[data-why-header]",
-        "[data-section-why]",
-        { y: 18, opacity: 0 },
-        0.08
-      );
-      revealGroup(
-        "[data-why-card]",
-        "[data-why-grid]",
-        { y: 22, opacity: 0 },
-        0.1
-      );
 
-      const refreshId = requestAnimationFrame(() => ScrollTrigger.refresh());
+      const refreshId = requestAnimationFrame(() => {
+        ScrollTrigger.refresh();
+      });
+
       return () => {
         cancelAnimationFrame(refreshId);
-        observers.forEach((o) => o.disconnect());
+        cleanups.forEach((c) => c.disconnect());
+        tween.scrollTrigger?.kill();
+        tween.kill();
+        gsap.set(track, { clearProps: "transform" });
+        updateProgressIndicator(0);
       };
-    }, root);
-
-    return () => {
-      observers.forEach((o) => o.disconnect());
-      mm.revert();
-    };
-  }, []);
-
-  // Animate filtered cards smoothly and refresh ScrollTrigger whenever category changes
-  useEffect(() => {
-    if (!hasInteractedFilter.current) return;
-    const grid = gridRef.current;
-    if (!grid) return;
-
-    const rafId = requestAnimationFrame(() => {
-      ScrollTrigger.refresh();
     });
 
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      return () => cancelAnimationFrame(rafId);
-    }
+    return () => mm.revert();
+  }, []);
 
-    const cards = grid.querySelectorAll<HTMLElement>("[data-service-card]");
-    const tween = gsap.fromTo(
-      cards,
-      { y: 18, opacity: 0, scale: 0.98 },
-      {
-        y: 0,
-        opacity: 1,
-        scale: 1,
-        duration: 0.45,
-        stagger: 0.07,
-        ease: "power2.out",
-        clearProps: "transform,opacity",
-      }
-    );
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      tween.kill();
-    };
-  }, [activeCategory]);
-
-  const handleSelectCategory = (category: ServiceCategory) => {
-    hasInteractedFilter.current = true;
-    setActiveCategory(category);
-    setExpandedId(null);
+  // Accessible fallback progress sync only when reduced-motion uses manual scroll
+  const handleReducedMotionScroll = () => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const maxScroll = Math.max(1, viewport.scrollWidth - viewport.clientWidth);
+    updateProgressIndicator(viewport.scrollLeft / maxScroll);
   };
 
   const handleToggleExpand = (id: string) => {
     setExpandedId((prev) => (prev === id ? null : id));
   };
 
-  const handleAnchorScroll = (
-    e: React.MouseEvent<HTMLAnchorElement>,
-    targetId: string
-  ) => {
-    e.preventDefault();
-    const el = document.getElementById(targetId);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  };
+  const totalCountLabel = String(SERVICES_DATA.length).padStart(2, "0");
 
   return (
-    <div ref={rootRef} className="relative w-full overflow-hidden">
-      {/* SECTION 1: HERO (Distinct Deep-Navy Blueprint + 5/7 Panoramic Showcase) */}
-      <section
-        aria-label="Suhaas Dental Care Services Hero"
-        className="relative -mt-[70px] w-full overflow-hidden bg-[linear-gradient(180deg,#1b426b_0%,#2b5d8f_52%,#4279ad_100%)] pt-[104px] sm:pt-[118px] lg:pt-[126px] pb-14 sm:pb-18 lg:pb-20"
+    <section
+      id="services"
+      ref={rootRef}
+      aria-label="Suhaas Dental Care Services"
+      className="relative w-full overflow-x-clip bg-[linear-gradient(180deg,#325f8f_0%,#1c4269_45%,#224c78_100%)] scroll-mt-[70px]"
+    >
+      {/* PART 1: PINNED FULL-WIDTH HORIZONTAL SCROLL SHOWCASE (Mobile + Desktop) */}
+      <div
+        ref={pinStageRef}
+        className="relative flex min-h-[100svh] w-full flex-col justify-center pt-[78px] pb-5 sm:pt-[84px] sm:pb-7 lg:pt-[88px] lg:pb-8"
       >
-        {/* Subtle holographic precision grid + cyan spotlight */}
+        {/* Decorative lights isolated inside inset layer */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="absolute inset-0 bg-[linear-gradient(rgba(165,243,252,0.065)_1px,transparent_1px),linear-gradient(90deg,rgba(165,243,252,0.065)_1px,transparent_1px)] bg-[size:44px_44px] [mask-image:radial-gradient(ellipse_78%_70%_at_65%_45%,#000_25%,transparent_82%)]" />
-          <div className="absolute right-[4%] top-[12%] h-[420px] w-[520px] rounded-full bg-cyan-300/18 blur-3xl" />
-          <div className="absolute -left-20 bottom-[10%] h-[320px] w-[320px] rounded-full bg-sky-300/15 blur-3xl" />
+          <div className="absolute inset-0 bg-[linear-gradient(rgba(165,243,252,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(165,243,252,0.05)_1px,transparent_1px)] bg-[size:44px_44px] [mask-image:radial-gradient(ellipse_78%_72%_at_55%_45%,#000_25%,transparent_84%)]" />
+          <div className="absolute right-[6%] top-[10%] h-[380px] w-[460px] rounded-full bg-cyan-300/14 blur-3xl" />
+          <div className="absolute left-[4%] bottom-[12%] h-[320px] w-[320px] rounded-full bg-sky-200/10 blur-3xl" />
         </div>
 
-        <div className="relative z-10 mx-auto max-w-[1380px] px-5 sm:px-8 lg:px-12">
-          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-10">
-            {/* Left Copy (5 cols) */}
-            <div className="lg:col-span-5 text-center lg:text-left">
-              <div data-services-eyebrow className="inline-flex items-center gap-2 rounded-full border border-cyan-200/30 bg-cyan-300/12 px-3.5 py-1.5 backdrop-blur-md">
-                <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_8px_#67e8f9]" />
-                <span className="text-[10.5px] font-medium uppercase tracking-[0.2em] text-cyan-100">
-                  COMPREHENSIVE TREATMENTS
+        {/* Section Heading & Live Horizontal Progress Bar */}
+        <div className="relative z-10 mx-auto w-full max-w-[1380px] px-5 sm:px-8 lg:px-12">
+          <div data-services-reveal className="flex flex-col gap-3 sm:gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <div className="flex items-center justify-between gap-3">
+                <div className="inline-flex items-center gap-2 rounded-full border border-cyan-200/30 bg-cyan-300/12 px-3 py-1 backdrop-blur-md">
+                  <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_8px_#67e8f9]" />
+                  <span className="text-[10px] sm:text-[10.5px] font-medium uppercase tracking-[0.2em] text-cyan-100">
+                    OUR SERVICES
+                  </span>
+                </div>
+
+                {/* Mobile Inline Step Counter beside Eyebrow */}
+                <span className="lg:hidden rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.1em] text-white">
+                  <span ref={progressCountRef}>01</span> / {totalCountLabel}
                 </span>
               </div>
 
-              <h1
-                data-services-title
-                className="mt-4 text-[34px] sm:text-[44px] lg:text-[48px] xl:text-[54px] font-semibold tracking-[-0.025em] leading-[1.08] text-white drop-shadow-[0_4px_24px_rgba(8,24,44,0.3)]"
-              >
+              <h2 className="mt-2 sm:mt-3 text-[25px] sm:text-[38px] lg:text-[44px] font-semibold tracking-[-0.025em] leading-[1.1] text-white drop-shadow-[0_4px_24px_rgba(8,24,44,0.3)]">
                 Complete care for every smile.
-              </h1>
+              </h2>
 
-              <p
-                data-services-sub
-                className="mx-auto lg:mx-0 mt-4 max-w-[490px] text-[15px] sm:text-[16px] font-normal leading-[1.65] text-white/85"
-              >
-                From preventive general dentistry and gentle restorative therapies to digital smile
-                design, orthodontics, and dental implants—planned around comfort and lasting natural
-                results.
+              <p className="mt-1.5 sm:mt-2.5 max-w-[600px] text-[13px] sm:text-[15px] lg:text-[15.5px] font-normal leading-[1.52] sm:leading-[1.6] text-white/85">
+                Specializing in <span className="font-semibold text-white">Dental Implants</span>,{" "}
+                <span className="font-semibold text-white">Cosmetic Dentistry</span>, and{" "}
+                <span className="font-semibold text-white">Painless Dentistry</span>—alongside
+                preventive care, whitening, and clear aligner orthodontics.
               </p>
-
-              {/* Interactive Quick-Filter Chips */}
-              <div
-                data-services-cta
-                className="mt-6 flex flex-wrap items-center justify-center lg:justify-start gap-2"
-              >
-                {SERVICE_CATEGORIES.filter((c) => c !== "All Services").map((category) => (
-                  <a
-                    key={category}
-                    href="#services-catalog"
-                    onClick={(e) => {
-                      handleSelectCategory(category);
-                      handleAnchorScroll(e, "services-catalog");
-                    }}
-                    className="rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-[12px] font-medium text-cyan-50/90 backdrop-blur-sm transition-all duration-200 hover:border-cyan-200/50 hover:bg-cyan-300/20 hover:text-white"
-                  >
-                    {category}
-                  </a>
-                ))}
-              </div>
-
-              <div data-services-cta className="mt-7 flex justify-center lg:justify-start">
-                <a
-                  href="#services-catalog"
-                  onClick={(e) => handleAnchorScroll(e, "services-catalog")}
-                  className="group inline-flex items-center justify-center gap-2.5 rounded-full bg-white px-7 py-3.5 text-[14px] font-semibold tracking-[0.01em] text-[#103354] shadow-[0_14px_34px_rgba(6,22,40,0.3)] transition-all duration-300 hover:bg-cyan-50 hover:-translate-y-0.5 hover:shadow-[0_18px_42px_rgba(165,243,252,0.35)] focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/80"
-                >
-                  <span>Explore All Services</span>
-                  <svg
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-y-0.5"
-                    aria-hidden="true"
-                  >
-                    <path d="M8 3.5v9" />
-                    <path d="m3.5 8.5 4.5 4.5 4.5-4.5" />
-                  </svg>
-                </a>
-              </div>
             </div>
 
-            {/* Right Large Panoramic Clinical Visual (7 cols) */}
-            <div data-services-hero-media className="lg:col-span-7 relative">
+            {/* Unified Horizontal Scroll Progress Bar */}
+            <div className="flex flex-col items-start lg:items-end gap-1.5 shrink-0 pb-0.5 w-full lg:w-auto">
+              <div className="hidden lg:flex items-center gap-3 text-[11.5px] font-medium tracking-[0.14em] uppercase text-cyan-100/85">
+                <span>Scroll to explore treatments</span>
+                <span className="rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 font-semibold text-white">
+                  {totalCountLabel} Treatments
+                </span>
+              </div>
+
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -inset-4 rounded-[36px] bg-[radial-gradient(circle_at_55%_45%,rgba(103,232,249,0.28),transparent_72%)] blur-2xl"
-              />
-
-              <div className="relative overflow-hidden rounded-[30px] border border-cyan-200/30 bg-[#0d2742]/70 p-2 sm:p-2.5 backdrop-blur-xl shadow-[0_30px_75px_rgba(5,18,34,0.45)]">
-                {/* Corner Reticle Brackets */}
-                <span aria-hidden="true" className="pointer-events-none absolute left-4 top-4 z-20 h-4 w-4 border-l-2 border-t-2 border-cyan-200/75 rounded-tl" />
-                <span aria-hidden="true" className="pointer-events-none absolute right-4 top-4 z-20 h-4 w-4 border-r-2 border-t-2 border-cyan-200/75 rounded-tr" />
-                <span aria-hidden="true" className="pointer-events-none absolute left-4 bottom-4 z-20 h-4 w-4 border-l-2 border-b-2 border-cyan-200/75 rounded-bl" />
-                <span aria-hidden="true" className="pointer-events-none absolute right-4 bottom-4 z-20 h-4 w-4 border-r-2 border-b-2 border-cyan-200/75 rounded-br" />
-
-                <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[22px]">
-                  <Image
-                    src="/images/services-hero.webp"
-                    alt="Modern dental treatment suite with digital imaging at Suhaas Dental Care"
-                    width={1280}
-                    height={800}
-                    preload={true}
-                    sizes="(max-width: 1024px) 100vw, 56vw"
-                    className="h-full w-full object-cover"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0b233d]/82 via-[#103354]/12 to-transparent"
-                  />
-
-                  {/* Subtle scanning laser band */}
-                  <div
-                    aria-hidden="true"
-                    data-services-scan
-                    className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-transparent via-cyan-300/18 to-transparent border-b border-cyan-200/40"
-                  />
-
-                  {/* Integrated Glass Dock inside frame */}
-                  <div className="absolute inset-x-3 bottom-3 sm:inset-x-5 sm:bottom-5 z-20 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/20 bg-[#0d2844]/72 px-4 py-3 backdrop-blur-md">
-                    <div className="flex items-center gap-2.5">
-                      <span className="h-2 w-2 rounded-full bg-cyan-300 shadow-[0_0_8px_#67e8f9]" />
-                      <span className="text-[12.5px] sm:text-[13px] font-semibold text-white">
-                        Suhaas Clinical Suite
-                      </span>
-                    </div>
-                    <p className="text-[11px] sm:text-[12px] font-medium tracking-[0.04em] text-cyan-100/85">
-                      Digital Diagnostics &nbsp;•&nbsp; Enamel-Safe Care &nbsp;•&nbsp; Precision Restorations
-                    </p>
-                  </div>
-                </div>
+                className="h-1.5 w-full sm:w-64 lg:w-56 overflow-hidden rounded-full border border-white/15 bg-[#0f2b48]/70 backdrop-blur-sm"
+              >
+                <div
+                  ref={progressBarRef}
+                  style={{ transform: "scaleX(0.08)" }}
+                  className="h-full w-full origin-left rounded-full bg-gradient-to-r from-cyan-300 via-sky-200 to-white shadow-[0_0_12px_rgba(103,232,249,0.75)] transition-transform duration-75"
+                />
               </div>
             </div>
           </div>
         </div>
-      </section>
 
-      {/* SECTION 2 & SECTION 3: CATEGORY FILTERS + SERVICES GRID */}
-      <section
-        id="services-catalog"
-        data-section-catalog
-        aria-label="Dental Services Catalog"
-        className="relative w-full bg-gradient-to-b from-[#4279ad] via-[#346391] to-[#20456c] py-14 sm:py-18 lg:py-22"
-      >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(50%_45%_at_50%_22%,rgba(143,225,255,0.16),transparent_72%)]"
-        />
-
-        <div className="relative z-10 mx-auto max-w-[1380px] px-5 sm:px-8 lg:px-12">
-          {/* Section 2: Interactive Category Filter Bar */}
-          <div data-filter-bar className="flex flex-col items-center text-center">
-            <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-cyan-100/90">
-              EXPLORE TREATMENTS
-            </p>
-            <h2 className="mt-2.5 text-[28px] sm:text-[36px] lg:text-[42px] font-semibold tracking-[-0.025em] leading-[1.12] text-white">
-              Specialized care under one roof.
-            </h2>
-
-            <div
-              role="group"
-              aria-label="Filter services by category"
-              className="mt-7 flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 rounded-3xl border border-white/18 bg-[#123659]/45 p-2 backdrop-blur-xl shadow-[0_14px_34px_rgba(8,28,50,0.2)]"
-            >
-              {SERVICE_CATEGORIES.map((category) => {
-                const isActive = activeCategory === category;
-                return (
-                  <button
-                    key={category}
-                    type="button"
-                    aria-pressed={isActive}
-                    onClick={() => handleSelectCategory(category)}
-                    className={`cursor-pointer rounded-full px-4 py-2 sm:px-5 sm:py-2.5 text-[12.5px] sm:text-[13.5px] font-medium transition-all duration-250 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/80 ${
-                      isActive
-                        ? "bg-white text-[#103354] shadow-[0_8px_22px_rgba(165,243,252,0.3)]"
-                        : "text-white/82 hover:bg-white/14 hover:text-white"
-                    }`}
-                  >
-                    {category}
-                  </button>
-                );
-              })}
-            </div>
-
-            <p
-              aria-live="polite"
-              className="mt-4 text-[12.5px] font-medium tracking-[0.04em] text-cyan-100/80"
-            >
-              Showing {filteredServices.length}{" "}
-              {filteredServices.length === 1 ? "service" : "services"}
-              {activeCategory !== "All Services" ? ` in ${activeCategory}` : ""}
-            </p>
-          </div>
-
-          {/* Section 3: Data-Driven Services Grid */}
+        {/* Full-Width Horizontal Cards Track (GSAP Scrubbed on Mobile & Desktop) */}
+        <div className="relative z-10 mt-4 sm:mt-6 lg:mt-7 w-full">
           <div
-            ref={gridRef}
-            data-services-grid
-            className="mt-9 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3 lg:gap-7"
+            ref={viewportRef}
+            onScroll={handleReducedMotionScroll}
+            className="w-full motion-safe:overflow-hidden motion-reduce:overflow-x-auto motion-reduce:snap-x motion-reduce:snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
-            {filteredServices.map((service) => (
-              <ServiceCard
-                key={service.id}
-                service={service}
-                isExpanded={expandedId === service.id}
-                onToggleExpand={handleToggleExpand}
-              />
-            ))}
+            <div
+              ref={trackRef}
+              className="flex w-max items-stretch gap-4 sm:gap-6 lg:gap-7 px-5 sm:px-8 lg:px-[max(3rem,calc((100vw-1380px)/2+3rem))] pb-2"
+            >
+              {SERVICES_DATA.map((service, idx) => (
+                <div
+                  key={service.id}
+                  className="w-[calc(100vw-2.5rem)] sm:w-[390px] md:w-[420px] lg:w-[420px] xl:w-[450px] shrink-0 motion-reduce:snap-center"
+                >
+                  <ServiceCard
+                    service={service}
+                    indexLabel={String(idx + 1).padStart(2, "0")}
+                    isExpanded={expandedId === service.id}
+                    onToggleExpand={handleToggleExpand}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
         </div>
-      </section>
+      </div>
 
-      {/* SECTION 4: WHY CHOOSE US */}
-      <section
-        id="why-choose-us"
-        data-section-why
-        aria-label="Why patients choose Suhaas Dental Care"
-        className="relative w-full bg-gradient-to-b from-[#20456c] via-[#193a5d] to-[#346493] py-14 sm:py-18 lg:py-22"
-      >
+      {/* PART 2: WHY PATIENTS CHOOSE SUHAAS DENTAL CARE (Natural vertical flow after pin releases) */}
+      <div className="relative w-full bg-gradient-to-b from-[#224c78] to-[#275482] py-14 sm:py-16 lg:py-20">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(52%_48%_at_50%_50%,rgba(103,232,249,0.14),transparent_72%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(50%_45%_at_50%_20%,rgba(143,225,255,0.12),transparent_72%)]"
         />
 
         <div className="relative z-10 mx-auto max-w-[1380px] px-5 sm:px-8 lg:px-12">
-          <div className="mx-auto max-w-[680px] text-center">
-            <p
-              data-why-header
-              className="text-[11px] font-medium uppercase tracking-[0.22em] text-cyan-200/90"
-            >
+          <div data-services-reveal className="mx-auto max-w-[680px] text-center">
+            <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-cyan-200/90">
               THE SUHAAS DIFFERENCE
             </p>
-            <h2
-              data-why-header
-              className="mt-3 text-[28px] sm:text-[38px] lg:text-[44px] font-semibold tracking-[-0.025em] leading-[1.12] text-white"
-            >
+            <h3 className="mt-3 text-[28px] sm:text-[36px] lg:text-[40px] font-semibold tracking-[-0.025em] leading-[1.12] text-white">
               Why patients choose Suhaas Dental Care.
-            </h2>
+            </h3>
           </div>
 
-          <div
-            data-why-grid
-            className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4"
-          >
+          <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {WHY_CHOOSE_ITEMS.map((item) => (
               <div key={item.id} data-why-card className="h-full">
                 <article className="group flex h-full flex-col rounded-3xl border border-white/20 bg-white/10 p-6 sm:p-7 backdrop-blur-lg shadow-[0_18px_44px_rgba(7,24,44,0.22),inset_0_1px_0_rgba(255,255,255,0.18)] transition-all duration-300 hover:-translate-y-1.5 hover:border-cyan-200/50 hover:bg-white/15 hover:shadow-[0_24px_54px_rgba(34,211,238,0.18)]">
@@ -520,9 +273,9 @@ export function ServicesContent() {
                     <BenefitIcon name={item.icon} />
                   </span>
 
-                  <h3 className="mt-5 text-[17.5px] font-semibold tracking-[-0.015em] text-white">
+                  <h4 className="mt-5 text-[17.5px] font-semibold tracking-[-0.015em] text-white">
                     {item.title}
-                  </h3>
+                  </h4>
 
                   <p className="mt-2.5 text-[14px] leading-[1.65] text-white/80">
                     {item.description}
@@ -535,19 +288,8 @@ export function ServicesContent() {
               </div>
             ))}
           </div>
-
-          {/* Subtle Consultation CTA anchored neatly at section bottom */}
-          <div className="mt-12 flex justify-center">
-            <Link
-              href="/book-appointment"
-              className="group inline-flex items-center justify-center gap-2.5 rounded-full bg-white px-8 py-3.5 text-[14.5px] font-semibold tracking-[0.01em] text-[#103354] shadow-[0_16px_38px_rgba(6,22,40,0.28)] transition-all duration-300 hover:bg-cyan-50 hover:-translate-y-0.5 hover:shadow-[0_20px_44px_rgba(165,243,252,0.34)] active:translate-y-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/90"
-            >
-              <span>Book a Consultation</span>
-              <span className="h-1.5 w-1.5 rounded-full bg-[#103354] opacity-75 transition-transform duration-300 group-hover:translate-x-0.5" />
-            </Link>
-          </div>
         </div>
-      </section>
-    </div>
+      </div>
+    </section>
   );
 }

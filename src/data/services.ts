@@ -30,16 +30,16 @@ export interface DentalServiceItem {
 
 export const SERVICES_DATA: DentalServiceItem[] = [
   {
-    id: "general-dentistry",
-    title: "General Dentistry",
-    category: "General Dentistry",
+    id: "dental-implants",
+    title: "Dental Implants",
+    category: "Dental Implants",
     description:
-      "Thorough preventive exams, gentle ultrasonic cleanings, and early digital diagnostics designed to keep teeth and gums healthy.",
+      "3D-guided implant placement and custom ceramic crowns engineered to restore natural chewing function and seamless aesthetics.",
     clinicalFocus:
-      "Includes digital checkups, preventive hygiene, enamel protection, and personalized daily care guidance.",
-    imageSrc: "/images/service-general.webp",
-    imageAlt: "Modern dental diagnostic instruments on frosted glass tray",
-    icon: "shield-check",
+      "Uses 3D imaging for accurate positioning, biocompatible titanium support, and natural enamel-toned restorations.",
+    imageSrc: "/images/service-implants.webp",
+    imageAlt: "3D titanium dental implant with white porcelain crown",
+    icon: "implant",
   },
   {
     id: "cosmetic-dentistry",
@@ -54,16 +54,28 @@ export const SERVICES_DATA: DentalServiceItem[] = [
     icon: "sparkles",
   },
   {
-    id: "dental-implants",
-    title: "Dental Implants",
-    category: "Dental Implants",
+    id: "painless-dentistry",
+    title: "Painless Dentistry",
+    category: "Restorative Care",
     description:
-      "3D-guided implant placement and custom ceramic crowns engineered to restore natural chewing function and seamless aesthetics.",
+      "Gentle, precision endodontic and root canal therapy focused on calming tooth discomfort and preserving your natural tooth structure.",
     clinicalFocus:
-      "Uses 3D imaging for accurate positioning, biocompatible titanium support, and natural enamel-toned restorations.",
-    imageSrc: "/images/service-implants.webp",
-    imageAlt: "3D titanium dental implant with white porcelain crown",
-    icon: "implant",
+      "Performed with careful local comfort, magnification, and protective sealing to support long-term tooth stability.",
+    imageSrc: "/images/service-root-canal.webp",
+    imageAlt: "3D anatomical molar showing glowing cyan internal root canal pathways",
+    icon: "root-care",
+  },
+  {
+    id: "general-dentistry",
+    title: "General Dentistry",
+    category: "General Dentistry",
+    description:
+      "Thorough preventive exams, gentle ultrasonic cleanings, and early digital diagnostics designed to keep teeth and gums healthy.",
+    clinicalFocus:
+      "Includes digital checkups, preventive hygiene, enamel protection, and personalized daily care guidance.",
+    imageSrc: "/images/service-general.webp",
+    imageAlt: "Modern dental diagnostic instruments on frosted glass tray",
+    icon: "shield-check",
   },
   {
     id: "teeth-whitening",
@@ -88,18 +100,6 @@ export const SERVICES_DATA: DentalServiceItem[] = [
     imageSrc: "/images/service-orthodontics.webp",
     imageAlt: "Transparent orthodontic clear aligner with cyan light reflections",
     icon: "aligner",
-  },
-  {
-    id: "root-canal-treatment",
-    title: "Root Canal Treatment",
-    category: "Restorative Care",
-    description:
-      "Gentle, precision endodontic therapy focused on calming tooth discomfort and preserving your natural tooth structure.",
-    clinicalFocus:
-      "Performed with careful local comfort, magnification, and protective sealing to support long-term tooth stability.",
-    imageSrc: "/images/service-root-canal.webp",
-    imageAlt: "3D anatomical molar showing glowing cyan internal root canal pathways",
-    icon: "root-care",
   },
 ];
 

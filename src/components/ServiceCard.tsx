@@ -2,7 +2,7 @@
 
 import React from "react";
 import Image from "next/image";
-import Link from "next/link";
+import { scrollToSection } from "./SmoothScroll";
 import type { DentalServiceItem, ServiceIconKey } from "@/data/services";
 
 function ServiceIcon({ name }: { name: ServiceIconKey }) {
@@ -55,40 +55,50 @@ function ServiceIcon({ name }: { name: ServiceIconKey }) {
 
 interface ServiceCardProps {
   service: DentalServiceItem;
+  indexLabel?: string;
   isExpanded: boolean;
   onToggleExpand: (id: string) => void;
 }
 
 export function ServiceCard({
   service,
+  indexLabel,
   isExpanded,
   onToggleExpand,
 }: ServiceCardProps) {
   return (
     <div data-service-card className="h-full">
       <article
-        id={service.id}
-        className="group relative flex h-full flex-col overflow-hidden rounded-[26px] border border-white/20 bg-white/11 backdrop-blur-lg shadow-[0_20px_48px_rgba(9,32,58,0.22),inset_0_1px_0_rgba(255,255,255,0.18)] transition-all duration-300 hover:-translate-y-1.5 hover:border-cyan-200/50 hover:bg-white/15 hover:shadow-[0_26px_60px_rgba(34,211,238,0.18)]"
+        id={`service-${service.id}`}
+        className="group relative flex h-full flex-col overflow-hidden rounded-[26px] border border-white/22 bg-white/11 backdrop-blur-lg shadow-[0_22px_52px_rgba(8,28,50,0.28),inset_0_1px_0_rgba(255,255,255,0.2)] transition-all duration-300 hover:-translate-y-1 hover:border-cyan-200/55 hover:bg-white/15 hover:shadow-[0_26px_62px_rgba(34,211,238,0.2)]"
       >
         {/* Top Media */}
-        <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#133658]">
+        <div className="relative h-[172px] sm:h-[215px] lg:h-auto lg:aspect-[16/10] w-full shrink-0 overflow-hidden bg-[#133658]">
           <Image
             src={service.imageSrc}
             alt={service.imageAlt}
             width={960}
             height={600}
-            sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
+            loading="eager"
+            sizes="(max-width: 640px) 90vw, (max-width: 1024px) 420px, 460px"
             className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#103252]/75 via-[#103252]/12 to-transparent"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0e2d4b]/80 via-[#103252]/14 to-transparent"
           />
 
-          {/* Category Pill */}
-          <span className="absolute left-4 top-4 rounded-full border border-white/25 bg-[#0f2f4f]/65 px-3 py-1 text-[10.5px] font-medium uppercase tracking-[0.14em] text-cyan-100 backdrop-blur-md">
-            {service.category}
-          </span>
+          {/* Top Left: Index + Category Pill */}
+          <div className="absolute left-4 top-4 flex items-center gap-2">
+            {indexLabel && (
+              <span className="rounded-full border border-cyan-200/40 bg-[#0d2a47]/80 px-2.5 py-1 text-[10.5px] font-semibold tracking-[0.12em] text-cyan-200 backdrop-blur-md">
+                {indexLabel}
+              </span>
+            )}
+            <span className="rounded-full border border-white/25 bg-[#0f2f4f]/65 px-3 py-1 text-[10.5px] font-medium uppercase tracking-[0.14em] text-cyan-100 backdrop-blur-md">
+              {service.category}
+            </span>
+          </div>
 
           {/* Icon Badge */}
           <span className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-xl border border-cyan-200/35 bg-[#0f2f4f]/72 text-cyan-100 backdrop-blur-md shadow-[0_6px_18px_rgba(6,22,40,0.3)] transition-colors duration-300 group-hover:border-cyan-200/65 group-hover:text-white">
@@ -97,44 +107,37 @@ export function ServiceCard({
         </div>
 
         {/* Body */}
-        <div className="flex flex-1 flex-col p-6 sm:p-7">
-          <h3 className="text-[19.5px] font-semibold tracking-[-0.015em] text-white">
+        <div className="flex flex-1 flex-col p-4 sm:p-5 lg:p-6">
+          <h3 className="text-[18px] sm:text-[19.5px] lg:text-[20px] font-semibold tracking-[-0.015em] text-white">
             {service.title}
           </h3>
 
-          <p className="mt-2.5 text-[14px] sm:text-[14.5px] leading-[1.65] text-white/82">
+          <p className="mt-1.5 sm:mt-2 text-[13px] sm:text-[14px] leading-[1.55] sm:leading-[1.6] text-white/84">
             {service.description}
           </p>
 
-          {/* Inline expandable clinical note (no extra route invented) */}
+          {/* Inline expandable clinical note */}
           <div
             className={`overflow-hidden transition-all duration-300 ${
-              isExpanded ? "mt-4 max-h-40 opacity-100" : "max-h-0 opacity-0"
+              isExpanded ? "mt-3.5 max-h-36 opacity-100" : "max-h-0 opacity-0"
             }`}
           >
-            <div className="rounded-xl border border-cyan-200/25 bg-[#0f2f4f]/55 p-3.5 text-[13px] leading-[1.55] text-cyan-50/90">
+            <div className="rounded-xl border border-cyan-200/25 bg-[#0f2f4f]/62 p-3 text-[12.5px] leading-[1.55] text-cyan-50/92">
               <p>{service.clinicalFocus}</p>
-              <Link
-                href="/book-appointment"
-                className="mt-2.5 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-cyan-200 hover:text-white transition-colors"
-              >
-                <span>Schedule a consultation</span>
-                <span aria-hidden="true">→</span>
-              </Link>
             </div>
           </div>
 
-          <div className="mt-auto pt-5 flex items-center justify-between border-t border-white/12">
+          <div className="mt-auto pt-4 flex items-center justify-between gap-3 border-t border-white/12">
             <a
-              href={`#${service.id}`}
+              href={`#service-${service.id}`}
               aria-expanded={isExpanded}
               onClick={(e) => {
                 e.preventDefault();
                 onToggleExpand(service.id);
               }}
-              className="group/link inline-flex items-center gap-2 text-[13.5px] font-medium text-cyan-100 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/80 rounded"
+              className="group/link inline-flex items-center gap-1.5 text-[13px] font-medium text-cyan-100 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/80 rounded"
             >
-              <span>{isExpanded ? "Show Less" : "Learn More"}</span>
+              <span>{isExpanded ? "Show Less" : "Clinical Focus"}</span>
               <svg
                 viewBox="0 0 16 16"
                 fill="none"
@@ -145,13 +148,24 @@ export function ServiceCard({
                 className={`h-3.5 w-3.5 transition-transform duration-300 ${
                   isExpanded
                     ? "rotate-90"
-                    : "group-hover/link:translate-x-1"
+                    : "group-hover/link:translate-x-0.5"
                 }`}
                 aria-hidden="true"
               >
                 <path d="M3.5 8h9" />
                 <path d="m8.5 3.5 4.5 4.5-4.5 4.5" />
               </svg>
+            </a>
+
+            <a
+              href="#appointment"
+              onClick={(e) => {
+                e.preventDefault();
+                scrollToSection("appointment");
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/22 bg-white/12 px-3.5 py-1.5 text-[12px] font-medium text-white backdrop-blur-sm transition-all duration-200 hover:border-cyan-200/50 hover:bg-cyan-300/20"
+            >
+              <span>Book Visit</span>
             </a>
           </div>
         </div>

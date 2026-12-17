@@ -3,15 +3,26 @@
 import React, { useCallback, useRef, useState } from "react";
 import Image from "next/image";
 
-interface BeforeAfterSliderProps {
+export interface ComparisonSlide {
+  id: string;
+  label: string;
   beforeSrc: string;
   beforeAlt: string;
   afterSrc: string;
   afterAlt: string;
-  label: string;
+}
+
+interface BeforeAfterSliderProps {
+  beforeSrc?: string;
+  beforeAlt?: string;
+  afterSrc?: string;
+  afterAlt?: string;
+  label?: string;
+  slides?: ComparisonSlide[];
+  activeIndex?: number;
   initialPosition?: number;
   sizes?: string;
-  preload?: boolean;
+  aspectClassName?: string;
 }
 
 export function BeforeAfterSlider({
@@ -19,14 +30,36 @@ export function BeforeAfterSlider({
   beforeAlt,
   afterSrc,
   afterAlt,
-  label,
+  label = "Smile comparison",
+  slides,
+  activeIndex = 0,
   initialPosition = 50,
   sizes = "(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw",
-  preload = false,
+  aspectClassName = "aspect-[4/3]",
 }: BeforeAfterSliderProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState(initialPosition);
   const [isDragging, setIsDragging] = useState(false);
+
+  const resolvedSlides: ComparisonSlide[] =
+    slides && slides.length > 0
+      ? slides
+      : [
+          {
+            id: "single",
+            label,
+            beforeSrc: beforeSrc ?? "",
+            beforeAlt: beforeAlt ?? `${label} before preview`,
+            afterSrc: afterSrc ?? "",
+            afterAlt: afterAlt ?? `${label} after preview`,
+          },
+        ];
+
+  const safeActiveIndex = Math.min(
+    Math.max(0, activeIndex),
+    resolvedSlides.length - 1
+  );
+  const currentLabel = resolvedSlides[safeActiveIndex]?.label ?? label;
 
   const updateFromClientX = useCallback((clientX: number) => {
     const el = containerRef.current;
@@ -82,61 +115,86 @@ export function BeforeAfterSlider({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
-      className="group/slider relative aspect-[4/3] w-full overflow-hidden bg-[#103252] select-none touch-pan-y cursor-ew-resize"
+      className={`group/slider relative ${aspectClassName} w-full shrink-0 overflow-hidden bg-[#103252] select-none touch-pan-y cursor-ew-resize`}
     >
-      {/* Base Layer: AFTER */}
-      <Image
-        src={afterSrc}
-        alt={afterAlt}
-        fill
-        preload={preload}
-        sizes={sizes}
-        draggable={false}
-        className="object-cover pointer-events-none select-none"
-      />
+      {/* Base Layer Stack: AFTER */}
+      {resolvedSlides.map((slide, idx) => {
+        const isCurrent = idx === safeActiveIndex;
+        return (
+          <div
+            key={`after-${slide.id}`}
+            aria-hidden={!isCurrent}
+            className={`absolute inset-0 transition-opacity duration-500 ease-out motion-reduce:transition-none ${
+              isCurrent ? "opacity-100 z-[2]" : "opacity-0 z-[1]"
+            }`}
+          >
+            <Image
+              src={slide.afterSrc}
+              alt={slide.afterAlt}
+              fill
+              loading="eager"
+              sizes={sizes}
+              draggable={false}
+              className="object-cover pointer-events-none select-none"
+            />
+          </div>
+        );
+      })}
 
-      {/* Clipped Layer: BEFORE */}
+      {/* Clipped Layer Stack: BEFORE */}
       <div
         aria-hidden="true"
         style={{ clipPath: `inset(0 ${100 - position}% 0 0)` }}
         className="absolute inset-0 z-10 pointer-events-none"
       >
-        <Image
-          src={beforeSrc}
-          alt={beforeAlt}
-          fill
-          preload={preload}
-          sizes={sizes}
-          draggable={false}
-          className="object-cover pointer-events-none select-none"
-        />
+        {resolvedSlides.map((slide, idx) => {
+          const isCurrent = idx === safeActiveIndex;
+          return (
+            <div
+              key={`before-${slide.id}`}
+              className={`absolute inset-0 transition-opacity duration-500 ease-out motion-reduce:transition-none ${
+                isCurrent ? "opacity-100 z-[2]" : "opacity-0 z-[1]"
+              }`}
+            >
+              <Image
+                src={slide.beforeSrc}
+                alt={slide.beforeAlt}
+                fill
+                loading="eager"
+                sizes={sizes}
+                draggable={false}
+                className="object-cover pointer-events-none select-none"
+              />
+            </div>
+          );
+        })}
       </div>
 
       {/* Subtle top/bottom vignette for badge contrast */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-[#0b233c]/55 via-transparent to-[#0b233c]/35"
+        className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-[#0b233c]/60 via-transparent to-[#0b233c]/35"
       />
 
       {/* Before / After Corner Labels */}
-      <span className="pointer-events-none absolute left-3 top-3 z-20 rounded-full border border-white/25 bg-[#0c2640]/72 px-2.5 py-1 text-[10.5px] font-medium uppercase tracking-[0.12em] text-white/90 backdrop-blur-md">
+      <span className="pointer-events-none absolute left-3.5 top-3.5 z-20 rounded-full border border-white/25 bg-[#0c2640]/75 px-3 py-1 text-[10.5px] font-medium uppercase tracking-[0.14em] text-white/92 backdrop-blur-md">
         Before
       </span>
-      <span className="pointer-events-none absolute right-3 top-3 z-20 rounded-full border border-cyan-200/35 bg-[#0c2640]/72 px-2.5 py-1 text-[10.5px] font-medium uppercase tracking-[0.12em] text-cyan-100 backdrop-blur-md">
+      <span className="pointer-events-none absolute right-3.5 top-3.5 z-20 rounded-full border border-cyan-200/35 bg-[#0c2640]/75 px-3 py-1 text-[10.5px] font-medium uppercase tracking-[0.14em] text-cyan-100 backdrop-blur-md">
         After
       </span>
 
-      {/* Interactive Vertical Divider + Drag Handle */}
+      {/* Interactive Vertical Divider + Drag Handle (touch-none so finger drag works cleanly on mobile) */}
       <div
         role="slider"
         tabIndex={0}
-        aria-label={`${label} before and after comparison slider`}
+        aria-label={`${currentLabel} before and after comparison slider`}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(position)}
         onKeyDown={handleKeyDown}
         style={{ left: `${position}%` }}
-        className="absolute inset-y-0 z-30 -translate-x-1/2 flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"
+        className="absolute inset-y-0 z-30 -translate-x-1/2 px-3 flex items-center justify-center touch-none cursor-ew-resize focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"
       >
         {/* Glowing Cyan Divider Line */}
         <div
@@ -147,7 +205,7 @@ export function BeforeAfterSlider({
         {/* Circular Tactile Drag Knob */}
         <div
           aria-hidden="true"
-          className={`absolute flex h-9 w-9 items-center justify-center rounded-full border border-white/75 bg-[#103354]/90 text-white shadow-[0_6px_20px_rgba(6,22,40,0.45),0_0_16px_rgba(103,232,249,0.45)] backdrop-blur-md transition-transform duration-150 ${
+          className={`absolute flex h-10 w-10 items-center justify-center rounded-full border border-white/75 bg-[#103354]/92 text-white shadow-[0_6px_20px_rgba(6,22,40,0.45),0_0_16px_rgba(103,232,249,0.45)] backdrop-blur-md transition-transform duration-150 ${
             isDragging ? "scale-110 border-cyan-200" : "group-hover/slider:scale-105"
           }`}
         >

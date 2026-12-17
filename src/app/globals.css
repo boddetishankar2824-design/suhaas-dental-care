@@ -65,11 +65,8 @@
 
 /* Soft porcelain enamel rim & cyan hologram glow on the 3D molar */
 .tooth-enamel-filter {
-  filter:
-    drop-shadow(0 28px 46px rgba(13, 47, 82, 0.26))
-    drop-shadow(0 0 38px rgba(143, 231, 255, 0.28))
-    contrast(1.03)
-    brightness(1.03);
+  filter: drop-shadow(0 18px 28px rgba(13, 47, 82, 0.24));
+  transform: translateZ(0);
 }
 
 /* Holographic glowing cyan node flare */

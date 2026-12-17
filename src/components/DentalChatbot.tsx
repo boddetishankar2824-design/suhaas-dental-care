@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import gsap from "gsap";
+import { scrollToSection } from "./SmoothScroll";
 import {
   WELCOME_MESSAGE_TEXT,
   formatTimeNow,
@@ -351,14 +351,22 @@ export function DentalChatbot() {
                             <span aria-hidden="true">→</span>
                           </a>
                         ) : (
-                          <Link
+                          <a
                             href={msg.action.href}
-                            onClick={() => setIsOpen(false)}
+                            onClick={(e) => {
+                              if (msg.action?.href.startsWith("#")) {
+                                e.preventDefault();
+                                setIsOpen(false);
+                                scrollToSection(msg.action.href);
+                              } else {
+                                setIsOpen(false);
+                              }
+                            }}
                             className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-cyan-200 hover:text-white transition-colors"
                           >
                             <span>{msg.action.label}</span>
                             <span aria-hidden="true">→</span>
-                          </Link>
+                          </a>
                         )}
                       </div>
                     )}

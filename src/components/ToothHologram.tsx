@@ -18,7 +18,7 @@ export function ToothHologram() {
       {/* Floating 3D Molar Tooth + Proportional Holo Cube + Conformal CAD Wireframe + Scanning Plane */}
       <div
         data-tooth-float
-        className="relative z-10 h-[clamp(300px,49svh,530px)] sm:h-[clamp(330px,52svh,540px)] lg:h-[clamp(370px,56svh,555px)] w-auto aspect-[465/710]"
+        className="relative z-10 w-[215px] sm:w-[275px] md:w-[305px] lg:w-[335px] xl:w-[360px] shrink-0 aspect-[465/710]"
       >
         {/* 3D Perspective Holographic Bounding Box scaled proportionally to the tooth */}
         <div

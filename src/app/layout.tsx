@@ -29,7 +29,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${plusJakartaSans.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col font-sans bg-[#5b86b0] text-white selection:bg-cyan-300/30 selection:text-white overflow-x-hidden">
+      <body className="min-h-full flex flex-col font-sans bg-[#5b86b0] text-white selection:bg-cyan-300/30 selection:text-white overflow-x-clip">
         <SmoothScroll />
         {children}
         <DentalChatbot />

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { usePathname } from "next/navigation";
 import Lenis from "lenis";
 import "lenis/dist/lenis.css";
 import gsap from "gsap";
@@ -9,9 +8,37 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 gsap.registerPlugin(ScrollTrigger);
 
+let activeLenis: Lenis | null = null;
+
+/**
+ * Smoothly scroll to a specific DOM element using the active Lenis instance.
+ */
+export function scrollToElement(el: HTMLElement | null, offset = -70) {
+  if (typeof window === "undefined" || !el) return;
+  if (activeLenis) {
+    activeLenis.scrollTo(el, { offset, duration: 1.0 });
+  } else {
+    const top = el.getBoundingClientRect().top + window.scrollY + offset;
+    window.scrollTo({ top, behavior: "auto" });
+  }
+}
+
+/**
+ * Smoothly scroll to a section ID (e.g. "#about" or "about") using the single
+ * global Lenis instance when active, or native scrollIntoView for reduced motion.
+ */
+export function scrollToSection(target: string) {
+  if (typeof window === "undefined") return;
+  const id = target.startsWith("#") ? target.slice(1) : target;
+  const el = document.getElementById(id);
+  if (!el) return;
+
+  const offset = id === "home" ? 0 : -70;
+  scrollToElement(el, offset);
+}
+
 export function SmoothScroll() {
   const lenisRef = useRef<Lenis | null>(null);
-  const pathname = usePathname();
 
   useEffect(() => {
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -26,6 +53,7 @@ export function SmoothScroll() {
     });
 
     lenisRef.current = lenis;
+    activeLenis = lenis;
 
     const onScroll = () => ScrollTrigger.update();
     lenis.on("scroll", onScroll);
@@ -42,6 +70,7 @@ export function SmoothScroll() {
         lenisRef.current.off("scroll", onScroll);
         lenisRef.current.destroy();
         lenisRef.current = null;
+        activeLenis = null;
       }
     };
     motionQuery.addEventListener("change", onMotionChange);
@@ -52,19 +81,9 @@ export function SmoothScroll() {
       lenis.off("scroll", onScroll);
       lenis.destroy();
       lenisRef.current = null;
+      activeLenis = null;
     };
   }, []);
-
-  // Reset scroll position to top (unless navigating to a hash) and refresh ScrollTrigger
-  useEffect(() => {
-    if (lenisRef.current && !window.location.hash) {
-      lenisRef.current.scrollTo(0, { immediate: true });
-    }
-    const rafId = requestAnimationFrame(() => {
-      ScrollTrigger.refresh();
-    });
-    return () => cancelAnimationFrame(rafId);
-  }, [pathname]);
 
   return null;
 }
