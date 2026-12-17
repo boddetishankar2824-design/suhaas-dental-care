@@ -9,6 +9,18 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 gsap.registerPlugin(ScrollTrigger);
 
 let activeLenis: Lenis | null = null;
+let scrollLockedByOverlay = false;
+
+export function setSmoothScrollLocked(locked: boolean) {
+  scrollLockedByOverlay = locked;
+  if (!activeLenis) return;
+  if (locked) {
+    activeLenis.stop();
+  } else {
+    activeLenis.start();
+    ScrollTrigger.refresh();
+  }
+}
 
 /**
  * Smoothly scroll to a specific DOM element using the active Lenis instance.
@@ -54,6 +66,9 @@ export function SmoothScroll() {
 
     lenisRef.current = lenis;
     activeLenis = lenis;
+    if (scrollLockedByOverlay) {
+      lenis.stop();
+    }
 
     const onScroll = () => ScrollTrigger.update();
     lenis.on("scroll", onScroll);
