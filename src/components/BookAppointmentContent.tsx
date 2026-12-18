@@ -13,6 +13,7 @@ import {
   formatIsoDateReadable,
 } from "@/data/appointment";
 import { registerSafeReveal } from "@/lib/useSectionReveal";
+import { supabase } from "@/lib/supabase";
 import { AppointmentCalendar } from "./AppointmentCalendar";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -42,6 +43,18 @@ interface StepErrors {
   time?: string;
 }
 
+interface SubmittedBookingSummary {
+  id: string;
+  status: string;
+  fullName: string;
+  phone: string;
+  email: string;
+  treatment: string;
+  date: string;
+  time: string;
+  notes: string;
+}
+
 export function BookAppointmentContent() {
   const rootRef = useRef<HTMLElement>(null);
   const stepPanelRef = useRef<HTMLDivElement>(null);
@@ -57,8 +70,13 @@ export function BookAppointmentContent() {
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedTime, setSelectedTime] = useState<string>("");
   const [notes, setNotes] = useState<string>("");
+  const [website, setWebsite] = useState<string>("");
   const [errors, setErrors] = useState<StepErrors>({});
-  const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submittedBooking, setSubmittedBooking] =
+    useState<SubmittedBookingSummary | null>(null);
+  const isSubmitted = submittedBooking !== null;
   const mounted = useHasMounted();
 
   const nowInfo = useMemo(() => {
@@ -210,16 +228,100 @@ export function BookAppointmentContent() {
     }
   };
 
-  const handleConfirm = (e: React.FormEvent) => {
+  const handleConfirm = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+
     if (!validateStep(1) || !validateStep(2) || !validateStep(3) || !validateStep(4)) {
       return;
     }
-    setIsSubmitted(true);
+
+    setIsSubmitting(true);
+    setSubmitError(null);
+
+    const payloadSnapshot = {
+      fullName: patient.fullName.trim(),
+      phone: patient.phone.trim(),
+      email: patient.email.trim(),
+      treatment: selectedTreatment,
+      preferredDate: selectedDate,
+      preferredTime: selectedTime,
+      notes: notes.trim(),
+      website,
+    };
+
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+
+      if (supabase) {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const accessToken = sessionData?.session?.access_token;
+        if (accessToken) {
+          headers.Authorization = `Bearer ${accessToken}`;
+        }
+      }
+
+      const response = await fetch("/api/appointments", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payloadSnapshot),
+      });
+
+      const data = (await response.json().catch(() => null)) as {
+        error?: string;
+        booking?: {
+          id: string;
+          status: string;
+          treatment: string;
+          preferredDate: string;
+          preferredTime: string;
+        };
+      } | null;
+
+      if (!response.ok || !data?.booking?.id) {
+        setSubmitError(
+          data?.error ||
+            "Unable to submit your appointment request right now. Please try again or call 094923 44288."
+        );
+        return;
+      }
+
+      // Reset form inputs only after verified database insertion
+      setSubmittedBooking({
+        id: data.booking.id,
+        status: data.booking.status,
+        fullName: payloadSnapshot.fullName,
+        phone: payloadSnapshot.phone,
+        email: payloadSnapshot.email,
+        treatment: data.booking.treatment,
+        date: data.booking.preferredDate,
+        time: data.booking.preferredTime,
+        notes: payloadSnapshot.notes,
+      });
+
+      setStep(1);
+      setMaxReachedStep(1);
+      setPatient({ fullName: "", phone: "", email: "" });
+      setSelectedTreatment("");
+      setSelectedDate("");
+      setSelectedTime("");
+      setNotes("");
+      setWebsite("");
+      setErrors({});
+    } catch {
+      setSubmitError(
+        "Network error while submitting your request. Please check your connection and try again."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleStartOver = () => {
-    setIsSubmitted(false);
+    setSubmittedBooking(null);
+    setSubmitError(null);
     setStep(1);
     setMaxReachedStep(1);
     setPatient({ fullName: "", phone: "", email: "" });
@@ -227,6 +329,7 @@ export function BookAppointmentContent() {
     setSelectedDate("");
     setSelectedTime("");
     setNotes("");
+    setWebsite("");
     setErrors({});
   };
 
@@ -353,21 +456,24 @@ export function BookAppointmentContent() {
               )}
 
               <div ref={stepPanelRef} className={isSubmitted ? "" : "pt-7"}>
-                {isSubmitted ? (
+                {submittedBooking ? (
                   <div role="status" aria-live="polite" className="text-center sm:text-left">
                     <div className="inline-flex items-center gap-2 rounded-full border border-cyan-200/40 bg-cyan-300/16 px-3.5 py-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-cyan-100">
                       <span className="h-2 w-2 rounded-full bg-cyan-300 shadow-[0_0_8px_#67e8f9]" />
-                      Demo Submission Preview • Not Yet Reserved
+                      Request Received • Pending Clinic Confirmation
                     </div>
 
                     <h3 className="mt-4 text-[26px] sm:text-[32px] font-semibold tracking-[-0.02em] text-white">
-                      Appointment Request Summary
+                      Appointment Request Submitted
                     </h3>
 
                     <p className="mt-2 text-[14.5px] leading-[1.65] text-white/82">
-                      This is a frontend demo preview (no live booking API is connected, so no
-                      appointment slot has been reserved yet). Review your details below or send
-                      them directly to {DOCTOR_PROFILE.clinicName} via WhatsApp or phone.
+                      Your appointment request has been saved (Reference:{" "}
+                      <span className="font-semibold text-cyan-100">
+                        {submittedBooking.id.slice(0, 8).toUpperCase()}
+                      </span>
+                      ). Our team at {DOCTOR_PROFILE.clinicName} will confirm your exact slot
+                      shortly. You can also share this summary directly via WhatsApp or phone.
                     </p>
 
                     <div className="mt-6 grid grid-cols-1 gap-4 rounded-2xl border border-white/18 bg-[#0b253f]/65 p-5 sm:p-6 sm:grid-cols-2 text-left">
@@ -376,7 +482,7 @@ export function BookAppointmentContent() {
                           Patient Name
                         </p>
                         <p className="mt-1 text-[15px] font-semibold text-white">
-                          {patient.fullName}
+                          {submittedBooking.fullName}
                         </p>
                       </div>
                       <div>
@@ -384,15 +490,17 @@ export function BookAppointmentContent() {
                           Phone Number
                         </p>
                         <p className="mt-1 text-[15px] font-semibold text-white">
-                          {patient.phone}
+                          {submittedBooking.phone}
                         </p>
                       </div>
-                      {patient.email && (
+                      {submittedBooking.email && (
                         <div>
                           <p className="text-[11px] uppercase tracking-[0.14em] text-cyan-200/75">
                             Email Address
                           </p>
-                          <p className="mt-1 text-[14.5px] text-white/90">{patient.email}</p>
+                          <p className="mt-1 text-[14.5px] text-white/90">
+                            {submittedBooking.email}
+                          </p>
                         </div>
                       )}
                       <div>
@@ -400,7 +508,7 @@ export function BookAppointmentContent() {
                           Selected Treatment
                         </p>
                         <p className="mt-1 text-[15px] font-semibold text-cyan-100">
-                          {selectedTreatment}
+                          {submittedBooking.treatment}
                         </p>
                       </div>
                       <div>
@@ -408,7 +516,7 @@ export function BookAppointmentContent() {
                           Preferred Date
                         </p>
                         <p className="mt-1 text-[15px] font-semibold text-white">
-                          {formatIsoDateReadable(selectedDate)}
+                          {formatIsoDateReadable(submittedBooking.date)}
                         </p>
                       </div>
                       <div>
@@ -416,7 +524,7 @@ export function BookAppointmentContent() {
                           Preferred Time
                         </p>
                         <p className="mt-1 text-[15px] font-semibold text-white">
-                          {selectedTime}
+                          {submittedBooking.time}
                         </p>
                       </div>
                       <div className="sm:col-span-2">
@@ -428,12 +536,14 @@ export function BookAppointmentContent() {
                           {DOCTOR_PROFILE.center}
                         </p>
                       </div>
-                      {notes.trim() && (
+                      {submittedBooking.notes && (
                         <div className="sm:col-span-2">
                           <p className="text-[11px] uppercase tracking-[0.14em] text-cyan-200/75">
                             Additional Notes
                           </p>
-                          <p className="mt-1 text-[14px] text-white/85">{notes.trim()}</p>
+                          <p className="mt-1 text-[14px] text-white/85">
+                            {submittedBooking.notes}
+                          </p>
                         </div>
                       )}
                     </div>
@@ -441,13 +551,13 @@ export function BookAppointmentContent() {
                     <div className="mt-7 flex flex-wrap items-center justify-center sm:justify-start gap-3">
                       <a
                         href={buildAppointmentWhatsAppUrl({
-                          fullName: patient.fullName.trim(),
-                          phone: patient.phone.trim(),
-                          email: patient.email.trim(),
-                          treatment: selectedTreatment,
-                          date: selectedDate,
-                          time: selectedTime,
-                          notes: notes.trim(),
+                          fullName: submittedBooking.fullName,
+                          phone: submittedBooking.phone,
+                          email: submittedBooking.email,
+                          treatment: submittedBooking.treatment,
+                          date: submittedBooking.date,
+                          time: submittedBooking.time,
+                          notes: submittedBooking.notes,
                         })}
                         target="_blank"
                         rel="noopener noreferrer"
@@ -468,7 +578,7 @@ export function BookAppointmentContent() {
                         onClick={handleStartOver}
                         className="cursor-pointer inline-flex items-center justify-center rounded-full border border-white/18 px-5 py-3.5 text-[13px] font-medium text-cyan-100 transition-colors hover:bg-white/10"
                       >
-                        Start New Demo Request
+                        Book Another Appointment
                       </button>
                     </div>
                   </div>
@@ -763,6 +873,20 @@ export function BookAppointmentContent() {
                   </div>
                 ) : (
                   <form onSubmit={handleConfirm}>
+                    {/* Hidden anti-spam honeypot */}
+                    <div aria-hidden="true" className="sr-only">
+                      <label htmlFor="book-website">Website</label>
+                      <input
+                        id="book-website"
+                        name="website"
+                        type="text"
+                        tabIndex={-1}
+                        autoComplete="off"
+                        value={website}
+                        onChange={(e) => setWebsite(e.target.value)}
+                      />
+                    </div>
+
                     <h3 className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.02em] text-white">
                       Step 5 — Additional Info &amp; Review
                     </h3>
@@ -779,6 +903,7 @@ export function BookAppointmentContent() {
                       <textarea
                         id="book-notes"
                         rows={3}
+                        maxLength={1000}
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
                         placeholder="Share any symptoms, questions, or comfort preferences..."
@@ -825,19 +950,40 @@ export function BookAppointmentContent() {
                       </dl>
                     </div>
 
+                    {submitError && (
+                      <div
+                        role="alert"
+                        className="mt-5 rounded-2xl border border-rose-300/45 bg-rose-950/55 px-4 py-3 text-[13.5px] leading-[1.55] text-rose-100"
+                      >
+                        {submitError}
+                      </div>
+                    )}
+
                     <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
                       <button
                         type="button"
+                        disabled={isSubmitting}
                         onClick={handleBack}
-                        className="cursor-pointer rounded-full border border-white/24 bg-white/10 px-6 py-3 text-[13.5px] font-medium text-white transition-colors hover:bg-white/18"
+                        className="cursor-pointer rounded-full border border-white/24 bg-white/10 px-6 py-3 text-[13.5px] font-medium text-white transition-colors hover:bg-white/18 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         ← Back
                       </button>
                       <button
                         type="submit"
-                        className="cursor-pointer inline-flex items-center justify-center gap-2 rounded-full bg-white px-8 py-3.5 text-[14.5px] font-semibold text-[#103354] shadow-[0_14px_34px_rgba(6,22,40,0.34)] transition-all duration-200 hover:bg-cyan-50 hover:-translate-y-0.5 hover:shadow-[0_18px_40px_rgba(165,243,252,0.36)]"
+                        disabled={isSubmitting}
+                        className="cursor-pointer inline-flex items-center justify-center gap-2 rounded-full bg-white px-8 py-3.5 text-[14.5px] font-semibold text-[#103354] shadow-[0_14px_34px_rgba(6,22,40,0.34)] transition-all duration-200 hover:bg-cyan-50 hover:-translate-y-0.5 hover:shadow-[0_18px_40px_rgba(165,243,252,0.36)] disabled:cursor-wait disabled:opacity-75"
                       >
-                        <span>Confirm Appointment</span>
+                        {isSubmitting ? (
+                          <>
+                            <span
+                              aria-hidden="true"
+                              className="h-4 w-4 animate-spin rounded-full border-2 border-[#103354]/30 border-t-[#103354]"
+                            />
+                            <span>Submitting Request...</span>
+                          </>
+                        ) : (
+                          <span>Confirm Appointment</span>
+                        )}
                       </button>
                     </div>
                   </form>
