@@ -9,6 +9,24 @@ import {
   type ChatMessage,
 } from "@/data/chatbot";
 
+function ToothIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M7.2 4.6C8.8 3.5 10.4 4.3 12 4.3C13.6 4.3 15.2 3.5 16.8 4.6C19.2 6.2 19.6 10.2 18.1 13.8C17.1 16.4 16.3 20.1 14.6 20.3C13.2 20.5 12.8 16.4 12 16.4C11.2 16.4 10.8 20.5 9.4 20.3C7.7 20.1 6.9 16.4 5.9 13.8C4.4 10.2 4.8 6.2 7.2 4.6Z" />
+      <path d="M9.2 8.2C9.8 7.5 10.8 7.4 11.7 7.6" strokeOpacity="0.85" />
+    </svg>
+  );
+}
+
 export function DentalChatbot() {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
@@ -208,21 +226,7 @@ export function DentalChatbot() {
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 rounded-full bg-cyan-300/20 blur-md transition-opacity duration-300 group-hover:opacity-100 opacity-70"
             />
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="relative h-6 w-6 text-white transition-transform duration-300 group-hover:scale-105"
-              aria-hidden="true"
-            >
-              <path d="M12 3a8 8 0 0 0-8 8c0 1.8.6 3.5 1.6 4.8L4.5 20l4.3-1.1A8 8 0 1 0 12 3Z" />
-              <path d="M9 10.5h.01" strokeWidth="2.4" />
-              <path d="M12 10.5h.01" strokeWidth="2.4" />
-              <path d="M15 10.5h.01" strokeWidth="2.4" />
-            </svg>
+            <ToothIcon className="relative h-6 w-6 text-white transition-transform duration-300 group-hover:scale-105" />
           </button>
         </div>
       )}
@@ -240,19 +244,7 @@ export function DentalChatbot() {
           <div className="flex items-center justify-between gap-3 border-b border-white/14 bg-[linear-gradient(135deg,rgba(25,70,114,0.85),rgba(13,40,68,0.9))] px-4 py-3.5 sm:px-5 sm:py-4">
             <div className="flex items-center gap-3 min-w-0">
               <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-cyan-200/45 bg-[linear-gradient(135deg,#38bdf8_0%,#154c80_100%)] text-white shadow-[0_6px_18px_rgba(56,189,248,0.28)]">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="h-5 w-5"
-                  aria-hidden="true"
-                >
-                  <path d="M12 3a8 8 0 0 0-8 8c0 1.8.6 3.5 1.6 4.8L4.5 20l4.3-1.1A8 8 0 1 0 12 3Z" />
-                  <path d="M9.5 11.2c.6.8 1.5 1.2 2.5 1.2s1.9-.4 2.5-1.2" />
-                </svg>
+                <ToothIcon className="h-5 w-5 text-white" />
                 {/* Visual Online Indicator */}
                 <span
                   aria-hidden="true"

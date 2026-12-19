@@ -120,32 +120,75 @@ export function BookAppointmentContent() {
       const cleanups: Array<{ disconnect: () => void }> = [];
       const ctx = gsap.context(() => {
         const playEntrance = () => {
-          gsap.fromTo(
-            "[data-book-reveal]",
-            { y: 18, opacity: 0 },
-            {
-              y: 0,
-              opacity: 1,
-              duration: 0.62,
-              stagger: 0.08,
-              ease: "power3.out",
-              clearProps: "transform,opacity",
-            }
-          );
+          const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
 
-          gsap.fromTo(
-            "[data-booking-card]",
-            { y: 20, opacity: 0 },
-            {
-              y: 0,
-              opacity: 1,
-              duration: 0.65,
-              delay: 0.12,
-              stagger: 0.08,
-              ease: "power3.out",
-              clearProps: "transform,opacity",
-            }
-          );
+          tl.fromTo(
+            "[data-book-back]",
+            { y: -10, opacity: 0 },
+            { y: 0, opacity: 1, duration: 0.42, clearProps: "transform,opacity" },
+            0
+          )
+            .fromTo(
+              "[data-book-eyebrow]",
+              { y: 12, opacity: 0 },
+              { y: 0, opacity: 1, duration: 0.44, clearProps: "transform,opacity" },
+              0.04
+            )
+            .fromTo(
+              "[data-book-headline]",
+              { y: 22, opacity: 0 },
+              {
+                y: 0,
+                opacity: 1,
+                duration: 0.55,
+                stagger: 0.07,
+                clearProps: "transform,opacity",
+              },
+              0.08
+            )
+            .fromTo(
+              "[data-book-sub]",
+              { y: 14, opacity: 0 },
+              { y: 0, opacity: 1, duration: 0.45, clearProps: "transform,opacity" },
+              0.16
+            )
+            .fromTo(
+              "[data-book-doctor-card]",
+              { y: 18, scale: 0.96, opacity: 0 },
+              {
+                y: 0,
+                scale: 1,
+                opacity: 1,
+                duration: 0.55,
+                clearProps: "transform,opacity",
+              },
+              0.14
+            )
+            .fromTo(
+              "[data-booking-card]",
+              { y: 20, opacity: 0 },
+              {
+                y: 0,
+                opacity: 1,
+                duration: 0.52,
+                stagger: 0.08,
+                clearProps: "transform,opacity",
+              },
+              0.18
+            )
+            .fromTo(
+              "[data-step-pill]",
+              { y: 8, scale: 0.94, opacity: 0 },
+              {
+                y: 0,
+                scale: 1,
+                opacity: 1,
+                duration: 0.35,
+                stagger: 0.04,
+                clearProps: "transform,opacity",
+              },
+              0.24
+            );
         };
 
         playEntrance();
@@ -154,8 +197,18 @@ export function BookAppointmentContent() {
         );
 
         gsap.to("[data-book-float]", {
-          y: -8,
+          y: -9,
+          rotation: 1.2,
           duration: 3.8,
+          ease: "sine.inOut",
+          repeat: -1,
+          yoyo: true,
+        });
+
+        gsap.to("[data-book-glow]", {
+          scale: 1.14,
+          opacity: 0.92,
+          duration: 3.4,
           ease: "sine.inOut",
           repeat: -1,
           yoyo: true,
@@ -187,25 +240,46 @@ export function BookAppointmentContent() {
     const rafId = requestAnimationFrame(() => ScrollTrigger.refresh());
     if (!panel) return () => cancelAnimationFrame(rafId);
 
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      return () => cancelAnimationFrame(rafId);
-    }
+    const mm = gsap.matchMedia();
 
-    const tween = gsap.fromTo(
-      panel,
-      { y: 14, opacity: 0 },
-      {
-        y: 0,
-        opacity: 1,
-        duration: 0.36,
-        ease: "power2.out",
-        clearProps: "transform,opacity",
-      }
-    );
+    mm.add("(prefers-reduced-motion: no-preference)", () => {
+      const ctx = gsap.context(() => {
+        gsap.fromTo(
+          panel,
+          { y: 18, opacity: 0 },
+          {
+            y: 0,
+            opacity: 1,
+            duration: 0.42,
+            ease: "power3.out",
+            clearProps: "transform,opacity",
+          }
+        );
+
+        const staggerItems = panel.querySelectorAll("[data-step-stagger]");
+        if (staggerItems.length > 0) {
+          gsap.fromTo(
+            staggerItems,
+            { y: 14, opacity: 0 },
+            {
+              y: 0,
+              opacity: 1,
+              duration: 0.4,
+              stagger: 0.045,
+              delay: 0.06,
+              ease: "power3.out",
+              clearProps: "transform,opacity",
+            }
+          );
+        }
+      }, panel);
+
+      return () => ctx.revert();
+    });
 
     return () => {
       cancelAnimationFrame(rafId);
-      tween.kill();
+      mm.revert();
     };
   }, [step, isSubmitted]);
 
@@ -514,7 +588,7 @@ export function BookAppointmentContent() {
       </div>
 
       <div className="relative z-10 mx-auto max-w-[1380px] px-5 sm:px-8 lg:px-12">
-        <div data-book-reveal className="mb-6 sm:mb-8 flex justify-center lg:justify-start">
+        <div data-book-back className="mb-6 sm:mb-8 flex justify-center lg:justify-start">
           <Link
             href="/"
             className="group inline-flex items-center gap-2 rounded-full border border-white/22 bg-white/10 px-4 py-2 text-[13px] font-medium text-white/90 backdrop-blur-md transition-all duration-200 hover:border-cyan-200/50 hover:bg-white/16 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/80"
@@ -538,8 +612,11 @@ export function BookAppointmentContent() {
 
         {/* Section Header + Dental Visual */}
         <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
-          <div data-book-reveal className="lg:col-span-7 text-center lg:text-left">
-            <div className="inline-flex items-center gap-2 rounded-full border border-cyan-200/30 bg-cyan-300/12 px-3.5 py-1.5 backdrop-blur-md">
+          <div className="lg:col-span-7 text-center lg:text-left">
+            <div
+              data-book-eyebrow
+              className="inline-flex items-center gap-2 rounded-full border border-cyan-200/30 bg-cyan-300/12 px-3.5 py-1.5 backdrop-blur-md"
+            >
               <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_8px_#67e8f9]" />
               <span className="text-[10.5px] font-medium uppercase tracking-[0.2em] text-cyan-100">
                 BOOK APPOINTMENT • SUHAAS DENTAL CARE
@@ -547,19 +624,28 @@ export function BookAppointmentContent() {
             </div>
 
             <h1 className="mt-4 text-[32px] sm:text-[44px] lg:text-[50px] font-semibold tracking-[-0.025em] leading-[1.09] text-white drop-shadow-[0_4px_24px_rgba(8,24,44,0.28)]">
-              Your journey to a healthier smile starts here.
+              <span data-book-headline className="block">
+                Your journey to a
+              </span>{" "}
+              <span data-book-headline className="block">
+                healthier smile starts here.
+              </span>
             </h1>
 
-            <p className="mx-auto lg:mx-0 mt-4 max-w-[540px] text-[15.5px] sm:text-[17px] font-normal leading-[1.6] text-white/88">
+            <p
+              data-book-sub
+              className="mx-auto lg:mx-0 mt-4 max-w-[540px] text-[15.5px] sm:text-[17px] font-normal leading-[1.6] text-white/88"
+            >
               Schedule your visit with Suhaas Dental Care.
             </p>
           </div>
 
-          <div data-book-reveal className="lg:col-span-5 flex justify-center">
+          <div data-book-doctor-card className="lg:col-span-5 flex justify-center">
             <div className="relative w-full max-w-[420px] rounded-[28px] border border-cyan-200/30 bg-[#0f2c49]/65 p-5 sm:p-6 backdrop-blur-xl shadow-[0_26px_64px_rgba(6,22,40,0.4)]">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute left-1/2 top-1/2 h-52 w-52 -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-300/24 blur-3xl"
+                data-book-glow
+                className="pointer-events-none absolute left-1/2 top-1/2 h-52 w-52 -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-300/24 blur-3xl opacity-65"
               />
               <div className="relative flex items-center gap-5">
                 <div
@@ -609,7 +695,7 @@ export function BookAppointmentContent() {
                       const isClickable = item.number <= maxReachedStep;
 
                       return (
-                        <li key={item.number}>
+                        <li key={item.number} data-step-pill>
                           <button
                             type="button"
                             disabled={!isClickable}
@@ -666,7 +752,7 @@ export function BookAppointmentContent() {
                       shortly. You can also share this summary directly via WhatsApp or phone.
                     </p>
 
-                    <div className="mt-6 grid grid-cols-1 gap-4 rounded-2xl border border-white/18 bg-[#0b253f]/65 p-5 sm:p-6 sm:grid-cols-2 text-left">
+                    <div data-step-stagger className="mt-6 grid grid-cols-1 gap-4 rounded-2xl border border-white/18 bg-[#0b253f]/65 p-5 sm:p-6 sm:grid-cols-2 text-left">
                       <div>
                         <p className="text-[11px] uppercase tracking-[0.14em] text-cyan-200/75">
                           Patient Name
@@ -782,7 +868,7 @@ export function BookAppointmentContent() {
                     </p>
 
                     <div className="mt-6 space-y-4">
-                      <div data-form-field>
+                      <div data-form-field data-step-stagger>
                         <label htmlFor="book-full-name" className="block text-[13px] font-medium text-white/90">
                           Full Name <span className="text-cyan-200">*</span>
                         </label>
@@ -805,7 +891,7 @@ export function BookAppointmentContent() {
                       </div>
 
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div data-form-field>
+                        <div data-form-field data-step-stagger>
                           <label htmlFor="book-phone" className="block text-[13px] font-medium text-white/90">
                             Phone Number <span className="text-cyan-200">*</span>
                           </label>
@@ -827,7 +913,7 @@ export function BookAppointmentContent() {
                           )}
                         </div>
 
-                        <div data-form-field>
+                        <div data-form-field data-step-stagger>
                           <label htmlFor="book-email" className="block text-[13px] font-medium text-white/90">
                             Email Address{" "}
                             <span className="text-white/55 font-normal">(optional)</span>
@@ -878,6 +964,7 @@ export function BookAppointmentContent() {
                         return (
                           <button
                             key={option.id}
+                            data-step-stagger
                             type="button"
                             aria-pressed={isSelected}
                             onClick={() => {
@@ -945,7 +1032,7 @@ export function BookAppointmentContent() {
                       Choose an upcoming day from Monday to Saturday (clinic is closed on Sundays).
                     </p>
 
-                    <div className="mt-6">
+                    <div data-step-stagger className="mt-6">
                       <AppointmentCalendar
                         selectedDate={selectedDate}
                         onSelectDate={handleSelectDate}
@@ -1033,6 +1120,7 @@ export function BookAppointmentContent() {
                       {CLINIC_TIME_SESSIONS.map((session) => (
                         <div
                           key={session.id}
+                          data-step-stagger
                           className="rounded-2xl border border-white/18 bg-[#0b253f]/55 p-4 sm:p-5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/12">
@@ -1174,7 +1262,7 @@ export function BookAppointmentContent() {
                       summary below.
                     </p>
 
-                    <div className="mt-5">
+                    <div data-step-stagger className="mt-5">
                       <label htmlFor="book-notes" className="block text-[13px] font-medium text-white/90">
                         Message or Reason for Visit{" "}
                         <span className="text-white/55 font-normal">(optional)</span>
