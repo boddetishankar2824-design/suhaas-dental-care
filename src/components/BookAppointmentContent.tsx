@@ -61,6 +61,11 @@ interface SubmitAlert {
   message: string;
 }
 
+type AvailabilityStatus = "idle" | "loading" | "ready" | "error";
+
+const BOOKED_SLOT_MESSAGE =
+  "This slot is already booked. Please select another time.";
+
 export function BookAppointmentContent() {
   const rootRef = useRef<HTMLElement>(null);
   const stepPanelRef = useRef<HTMLDivElement>(null);
@@ -80,6 +85,13 @@ export function BookAppointmentContent() {
   const [errors, setErrors] = useState<StepErrors>({});
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitAlert, setSubmitAlert] = useState<SubmitAlert | null>(null);
+  const [availabilityStatus, setAvailabilityStatus] =
+    useState<AvailabilityStatus>("idle");
+  const [bookedSlots, setBookedSlots] = useState<string[]>([]);
+  const [availabilityError, setAvailabilityError] = useState<string | null>(
+    null
+  );
+  const [availabilityRefreshKey, setAvailabilityRefreshKey] = useState(0);
   const [submittedBooking, setSubmittedBooking] =
     useState<SubmittedBookingSummary | null>(null);
   const isSubmitted = submittedBooking !== null;
@@ -154,6 +166,74 @@ export function BookAppointmentContent() {
 
   const isSelectedDateToday = Boolean(nowInfo && selectedDate === nowInfo.iso);
 
+  const bookedSlotsSet = useMemo(() => new Set(bookedSlots), [bookedSlots]);
+
+  useEffect(() => {
+    if (!selectedDate || submittedBooking !== null || (step !== 3 && step !== 4)) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const loadAvailability = async () => {
+      setAvailabilityStatus("loading");
+      setAvailabilityError(null);
+      setBookedSlots([]);
+
+      try {
+        const res = await fetch(
+          `/api/appointments/availability?date=${encodeURIComponent(selectedDate)}`,
+          {
+            method: "GET",
+            cache: "no-store",
+            signal: controller.signal,
+          }
+        );
+
+        const data = (await res.json().catch(() => null)) as {
+          success?: boolean;
+          bookedSlots?: string[];
+          error?: string;
+        } | null;
+
+        if (!res.ok || !data?.success || !Array.isArray(data.bookedSlots)) {
+          setAvailabilityStatus("error");
+          setBookedSlots([]);
+          setSelectedTime("");
+          setAvailabilityError(
+            data?.error ||
+              "Unable to verify slot availability right now. Please retry before picking a time."
+          );
+          return;
+        }
+
+        const confirmed = data.bookedSlots;
+        setBookedSlots(confirmed);
+        setAvailabilityStatus("ready");
+        setAvailabilityError(null);
+        setSelectedTime((prev) =>
+          prev && confirmed.includes(prev) ? "" : prev
+        );
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") {
+          return;
+        }
+        setAvailabilityStatus("error");
+        setBookedSlots([]);
+        setSelectedTime("");
+        setAvailabilityError(
+          "Network error while loading slot availability. Please retry."
+        );
+      }
+    };
+
+    void loadAvailability();
+
+    return () => {
+      controller.abort();
+    };
+  }, [selectedDate, step, availabilityRefreshKey, submittedBooking]);
+
   const selectedSessionTitle = useMemo(() => {
     for (const s of CLINIC_TIME_SESSIONS) {
       if (s.slots.some((slot) => slot.label === selectedTime)) {
@@ -194,8 +274,11 @@ export function BookAppointmentContent() {
         }
       }
     } else if (targetStep === 4) {
-      if (!selectedTime) {
-        nextErrors.time = "Please choose a preferred appointment time.";
+      if (availabilityStatus !== "ready") {
+        nextErrors.time =
+          "Please wait until slot availability loads before continuing.";
+      } else if (!selectedTime || bookedSlotsSet.has(selectedTime)) {
+        nextErrors.time = "Please choose an available appointment time.";
       }
     }
 
@@ -225,15 +308,11 @@ export function BookAppointmentContent() {
 
   const handleSelectDate = (isoDate: string) => {
     setSelectedDate(isoDate);
-    setErrors((prev) => ({ ...prev, date: undefined }));
-    if (nowInfo && isoDate === nowInfo.iso && selectedTime) {
-      const slot = CLINIC_TIME_SESSIONS.flatMap((s) => s.slots).find(
-        (sl) => sl.label === selectedTime
-      );
-      if (slot && slot.minutesFromMidnight <= nowInfo.minutes) {
-        setSelectedTime("");
-      }
-    }
+    setSelectedTime("");
+    setBookedSlots([]);
+    setAvailabilityError(null);
+    setAvailabilityStatus("loading");
+    setErrors((prev) => ({ ...prev, date: undefined, time: undefined }));
   };
 
   const handleConfirm = async (e: React.FormEvent) => {
@@ -301,6 +380,19 @@ export function BookAppointmentContent() {
           return;
         }
 
+        if (response.status === 409) {
+          setAvailabilityRefreshKey((k) => k + 1);
+          setSubmitAlert({
+            kind: data?.code === "SLOT_ALREADY_BOOKED" ? "duplicate" : "error",
+            title: "Time Slot Unavailable",
+            message:
+              data?.message ||
+              data?.error ||
+              BOOKED_SLOT_MESSAGE,
+          });
+          return;
+        }
+
         setSubmitAlert({
           kind: "error",
           message:
@@ -332,6 +424,9 @@ export function BookAppointmentContent() {
       setSelectedTime("");
       setNotes("");
       setWebsite("");
+      setBookedSlots([]);
+      setAvailabilityError(null);
+      setAvailabilityStatus("idle");
       setErrors({});
     } catch {
       setSubmitAlert({
@@ -355,6 +450,9 @@ export function BookAppointmentContent() {
     setSelectedTime("");
     setNotes("");
     setWebsite("");
+    setBookedSlots([]);
+    setAvailabilityError(null);
+    setAvailabilityStatus("idle");
     setErrors({});
   };
 
@@ -817,13 +915,52 @@ export function BookAppointmentContent() {
                   </div>
                 ) : step === 4 ? (
                   <div>
-                    <h3 className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.02em] text-white">
-                      Step 4 — Select Preferred Time
-                    </h3>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.02em] text-white">
+                        Step 4 — Select Preferred Time
+                      </h3>
+
+                      {availabilityStatus === "loading" ? (
+                        <span className="inline-flex items-center gap-2 rounded-full border border-cyan-200/30 bg-cyan-300/14 px-3 py-1 text-[11.5px] font-medium text-cyan-100">
+                          <span
+                            aria-hidden="true"
+                            className="h-3 w-3 animate-spin rounded-full border-2 border-cyan-100/30 border-t-cyan-100"
+                          />
+                          Checking availability...
+                        </span>
+                      ) : availabilityStatus === "ready" ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-200/30 bg-cyan-300/12 px-3 py-1 text-[11.5px] font-medium text-cyan-100">
+                          <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_6px_#67e8f9]" />
+                          {bookedSlots.length > 0
+                            ? `${bookedSlots.length} ${bookedSlots.length === 1 ? "slot" : "slots"} already booked`
+                            : "All clinic slots available"}
+                        </span>
+                      ) : null}
+                    </div>
+
                     <p className="mt-1.5 text-[14px] text-white/78">
-                      Select a preferred time within Monday – Saturday clinic hours. Preferences are
-                      subject to clinic confirmation.
+                      Select an available time for{" "}
+                      <span className="font-medium text-white">
+                        {formatIsoDateReadable(selectedDate)}
+                      </span>
+                      . Booked slots reflect active pending and confirmed appointments.
                     </p>
+
+                    {availabilityStatus === "error" && availabilityError && (
+                      <div
+                        role="alert"
+                        className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300/45 bg-rose-950/55 px-4 py-3.5 text-[13.5px] text-rose-100"
+                      >
+                        <span>{availabilityError}</span>
+                        <button
+                          type="button"
+                          onClick={() => setAvailabilityRefreshKey((k) => k + 1)}
+                          className="cursor-pointer rounded-full border border-white/25 bg-white/15 px-3.5 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-white/25"
+                        >
+                          Retry Check
+                        </button>
+                      </div>
+                    )}
 
                     <div className="mt-6 space-y-6">
                       {CLINIC_TIME_SESSIONS.map((session) => (
@@ -845,34 +982,83 @@ export function BookAppointmentContent() {
                                   nowInfo &&
                                   slot.minutesFromMidnight <= nowInfo.minutes
                               );
-                              const isSelected = selectedTime === slot.label && !isPastSlotToday;
+                              const isBooked =
+                                availabilityStatus === "ready" &&
+                                bookedSlotsSet.has(slot.label);
+                              const isAvailabilityLocked =
+                                availabilityStatus !== "ready";
+                              const isDisabled =
+                                isPastSlotToday || isBooked || isAvailabilityLocked;
+                              const isSelected =
+                                selectedTime === slot.label && !isDisabled;
 
                               return (
-                                <button
+                                <div
                                   key={slot.label}
-                                  type="button"
-                                  disabled={isPastSlotToday}
-                                  aria-pressed={isSelected}
-                                  onClick={() => {
-                                    setSelectedTime(slot.label);
-                                    setErrors((er) => ({ ...er, time: undefined }));
-                                  }}
-                                  className={`rounded-xl border px-3 py-2.5 text-[13.5px] font-medium transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${
-                                    isSelected
-                                      ? "border-white bg-white text-[#103354] font-semibold shadow-[0_8px_20px_rgba(165,243,252,0.32)]"
-                                      : isPastSlotToday
-                                      ? "cursor-not-allowed border-white/10 bg-white/[0.03] text-white/30 line-through"
-                                      : "cursor-pointer border-white/20 bg-white/10 text-white/90 hover:border-cyan-200/45 hover:bg-white/18"
-                                  }`}
+                                  className="relative group/slot"
+                                  title={isBooked ? BOOKED_SLOT_MESSAGE : undefined}
                                 >
-                                  {slot.label}
-                                </button>
+                                  <button
+                                    type="button"
+                                    disabled={isDisabled}
+                                    aria-pressed={isSelected}
+                                    aria-label={
+                                      isBooked
+                                        ? `${slot.label} — ${BOOKED_SLOT_MESSAGE}`
+                                        : isPastSlotToday
+                                        ? `${slot.label} — Past time unavailable`
+                                        : isAvailabilityLocked
+                                        ? `${slot.label} — Availability unavailable`
+                                        : slot.label
+                                    }
+                                    onClick={() => {
+                                      if (isDisabled) return;
+                                      setSelectedTime(slot.label);
+                                      setErrors((er) => ({ ...er, time: undefined }));
+                                    }}
+                                    className={`flex w-full flex-col items-center justify-center rounded-xl border px-3 py-2.5 text-[13.5px] font-medium transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${
+                                      isSelected
+                                        ? "border-white bg-white text-[#103354] font-semibold shadow-[0_8px_20px_rgba(165,243,252,0.32)]"
+                                        : isBooked
+                                        ? "cursor-not-allowed border-rose-300/30 bg-rose-950/35 text-white/40"
+                                        : isPastSlotToday
+                                        ? "cursor-not-allowed border-white/10 bg-white/[0.03] text-white/30 line-through"
+                                        : isAvailabilityLocked
+                                        ? "cursor-wait border-white/12 bg-white/[0.05] text-white/40"
+                                        : "cursor-pointer border-white/20 bg-white/10 text-white/90 hover:border-cyan-200/45 hover:bg-white/18"
+                                    }`}
+                                  >
+                                    <span className={isBooked ? "line-through" : ""}>
+                                      {slot.label}
+                                    </span>
+                                    {isBooked && (
+                                      <span className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-rose-200/85">
+                                        Booked
+                                      </span>
+                                    )}
+                                  </button>
+
+                                  {isBooked && (
+                                    <div
+                                      role="tooltip"
+                                      className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 w-52 -translate-x-1/2 rounded-xl border border-cyan-200/35 bg-[#091f36]/95 px-3 py-2 text-center text-[11.5px] leading-snug text-cyan-50 opacity-0 shadow-[0_12px_28px_rgba(4,16,30,0.55)] backdrop-blur-md transition-opacity duration-150 group-hover/slot:opacity-100"
+                                    >
+                                      {BOOKED_SLOT_MESSAGE}
+                                    </div>
+                                  )}
+                                </div>
                               );
                             })}
                           </div>
                         </div>
                       ))}
                     </div>
+
+                    {availabilityStatus === "ready" && bookedSlots.length > 0 && (
+                      <p className="mt-4 rounded-xl border border-rose-200/20 bg-[#0b253f]/60 px-3.5 py-2.5 text-[12.5px] text-rose-100/90">
+                        Booked slots ({bookedSlots.join(", ")}): {BOOKED_SLOT_MESSAGE}
+                      </p>
+                    )}
 
                     {errors.time && (
                       <p className="mt-3 text-[12.5px] text-cyan-200">{errors.time}</p>
@@ -888,8 +1074,9 @@ export function BookAppointmentContent() {
                       </button>
                       <button
                         type="button"
+                        disabled={availabilityStatus !== "ready"}
                         onClick={handleNext}
-                        className="cursor-pointer inline-flex items-center justify-center gap-2 rounded-full bg-white px-7 py-3.5 text-[14px] font-semibold text-[#103354] shadow-[0_12px_30px_rgba(6,22,40,0.3)] transition-all duration-200 hover:bg-cyan-50 hover:-translate-y-0.5"
+                        className="cursor-pointer inline-flex items-center justify-center gap-2 rounded-full bg-white px-7 py-3.5 text-[14px] font-semibold text-[#103354] shadow-[0_12px_30px_rgba(6,22,40,0.3)] transition-all duration-200 hover:bg-cyan-50 hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-55"
                       >
                         <span>Review Summary</span>
                         <span aria-hidden="true">→</span>

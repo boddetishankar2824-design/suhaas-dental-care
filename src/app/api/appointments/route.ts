@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { DOCTOR_PROFILE } from "@/data/appointment";
 import {
-  CLINIC_TIME_SESSIONS,
-  DOCTOR_PROFILE,
-  TREATMENT_OPTIONS,
-} from "@/data/appointment";
+  ALLOWED_TIME_SLOTS,
+  ALLOWED_TREATMENTS,
+  getClinicCurrentDateTime,
+  parseValidIsoDate,
+} from "@/lib/appointment-validation";
 import {
   getSupabaseAdminClient,
   getSupabaseAdminConfigStatus,
@@ -16,7 +18,6 @@ const MAX_FULL_NAME_CHARS = 100;
 const MAX_PHONE_CHARS = 30;
 const MAX_EMAIL_CHARS = 160;
 const MAX_NOTES_CHARS = 1000;
-const CLINIC_TIMEZONE = "Asia/Kolkata";
 
 // Best-effort per-instance burst throttle; production multi-instance limits on
 // Vercel should also use persistent distributed rate limiting (e.g., Upstash/WAF).
@@ -24,19 +25,10 @@ const RATE_WINDOW_MS = 10 * 60 * 1000;
 const RATE_MAX_REQUESTS = 8;
 const ipSubmissionLog = new Map<string, number[]>();
 
-const ALLOWED_TREATMENTS = new Set<string>(
-  TREATMENT_OPTIONS.map((item) => item.label)
-);
-
-const ALLOWED_TIME_SLOTS = new Map<string, number>(
-  CLINIC_TIME_SESSIONS.flatMap((session) =>
-    session.slots.map((slot) => [slot.label, slot.minutesFromMidnight] as const)
-  )
-);
-
-// Per-instance in-flight guard preventing simultaneous double-submits while
-// the DB partial unique index enforces cross-instance atomicity.
-const inFlightSlotKeys = new Set<string>();
+// Per-instance in-flight guards preventing simultaneous double-submits or
+// concurrent same-slot collisions alongside DB partial unique indexes.
+const inFlightPhoneSlotKeys = new Set<string>();
+const inFlightActiveSlotKeys = new Set<string>();
 
 function normalizePhoneNumber(rawPhone: string): string {
   const digits = rawPhone.replace(/\D/g, "");
@@ -50,6 +42,18 @@ function duplicateAppointmentResponse() {
       code: "DUPLICATE_APPOINTMENT",
       message:
         "You have already submitted an appointment request for this date and time. Please check your existing booking.",
+    },
+    { status: 409, headers: { "Cache-Control": "no-store" } }
+  );
+}
+
+function slotAlreadyBookedResponse() {
+  return NextResponse.json(
+    {
+      success: false,
+      code: "SLOT_ALREADY_BOOKED",
+      error: "This slot is already booked. Please select another time.",
+      message: "This slot is already booked. Please select another time.",
     },
     { status: 409, headers: { "Cache-Control": "no-store" } }
   );
@@ -85,60 +89,6 @@ function isBurstLimited(ip: string): boolean {
     }
   }
   return false;
-}
-
-function getClinicCurrentDateTime(): {
-  isoDate: string;
-  minutesFromMidnight: number;
-} {
-  const formatter = new Intl.DateTimeFormat("en-CA", {
-    timeZone: CLINIC_TIMEZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  });
-
-  const parts = formatter.formatToParts(new Date());
-  const lookup: Record<string, string> = {};
-  for (const part of parts) {
-    lookup[part.type] = part.value;
-  }
-
-  const isoDate = `${lookup.year}-${lookup.month}-${lookup.day}`;
-  const hour = Number(lookup.hour ?? "0");
-  const minute = Number(lookup.minute ?? "0");
-  return {
-    isoDate,
-    minutesFromMidnight: hour * 60 + minute,
-  };
-}
-
-function parseValidIsoDate(rawDate: string): {
-  valid: boolean;
-  isSunday: boolean;
-} {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
-    return { valid: false, isSunday: false };
-  }
-
-  const [year, month, day] = rawDate.split("-").map(Number);
-  const utcDate = new Date(Date.UTC(year, month - 1, day));
-
-  if (
-    utcDate.getUTCFullYear() !== year ||
-    utcDate.getUTCMonth() !== month - 1 ||
-    utcDate.getUTCDate() !== day
-  ) {
-    return { valid: false, isSunday: false };
-  }
-
-  return {
-    valid: true,
-    isSunday: utcDate.getUTCDay() === 0,
-  };
 }
 
 export async function POST(request: NextRequest) {
@@ -387,14 +337,20 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 10. Pre-check active slot state: duplicate same-phone (pending/confirmed) & confirmed-slot conflicts
+    // 10. Pre-check active slot state: duplicate same-phone (pending/confirmed) & any-patient active slot conflict
     const normalizedPhone = normalizePhoneNumber(rawPhone);
-    const activeSlotKey = `${normalizedPhone}|${preferredDate}|${preferredTime}`;
+    const phoneSlotKey = `${normalizedPhone}|${preferredDate}|${preferredTime}`;
+    const activeSlotKey = `${preferredDate}|${preferredTime}`;
 
-    if (inFlightSlotKeys.has(activeSlotKey)) {
+    if (inFlightPhoneSlotKeys.has(phoneSlotKey)) {
       return duplicateAppointmentResponse();
     }
-    inFlightSlotKeys.add(activeSlotKey);
+    if (inFlightActiveSlotKeys.has(activeSlotKey)) {
+      return slotAlreadyBookedResponse();
+    }
+
+    inFlightPhoneSlotKeys.add(phoneSlotKey);
+    inFlightActiveSlotKeys.add(activeSlotKey);
 
     try {
       const { data: slotRows, error: conflictCheckError } = await adminClient
@@ -423,17 +379,8 @@ export async function POST(request: NextRequest) {
         return duplicateAppointmentResponse();
       }
 
-      const hasConfirmedSlotConflict = activeList.some(
-        (row) => row.status === "confirmed"
-      );
-      if (hasConfirmedSlotConflict) {
-        return NextResponse.json(
-          {
-            error:
-              "This date and time slot already has a confirmed appointment. Please select another available time.",
-          },
-          { status: 409 }
-        );
+      if (activeList.length > 0) {
+        return slotAlreadyBookedResponse();
       }
 
       // 11. Insert pending appointment request (always force status = 'pending' server-side)
@@ -462,13 +409,7 @@ export async function POST(request: NextRequest) {
             return duplicateAppointmentResponse();
           }
 
-          return NextResponse.json(
-            {
-              error:
-                "This date and time slot already has a confirmed appointment. Please select another available time.",
-            },
-            { status: 409 }
-          );
+          return slotAlreadyBookedResponse();
         }
 
         if (insertError.code === "23514") {
@@ -507,7 +448,8 @@ export async function POST(request: NextRequest) {
         }
       );
     } finally {
-      inFlightSlotKeys.delete(activeSlotKey);
+      inFlightPhoneSlotKeys.delete(phoneSlotKey);
+      inFlightActiveSlotKeys.delete(activeSlotKey);
     }
   } catch {
     return NextResponse.json(
