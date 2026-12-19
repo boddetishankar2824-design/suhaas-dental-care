@@ -55,6 +55,12 @@ interface SubmittedBookingSummary {
   notes: string;
 }
 
+interface SubmitAlert {
+  kind: "duplicate" | "error";
+  title?: string;
+  message: string;
+}
+
 export function BookAppointmentContent() {
   const rootRef = useRef<HTMLElement>(null);
   const stepPanelRef = useRef<HTMLDivElement>(null);
@@ -73,7 +79,7 @@ export function BookAppointmentContent() {
   const [website, setWebsite] = useState<string>("");
   const [errors, setErrors] = useState<StepErrors>({});
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitAlert, setSubmitAlert] = useState<SubmitAlert | null>(null);
   const [submittedBooking, setSubmittedBooking] =
     useState<SubmittedBookingSummary | null>(null);
   const isSubmitted = submittedBooking !== null;
@@ -206,12 +212,14 @@ export function BookAppointmentContent() {
 
   const handleBack = () => {
     setErrors({});
+    setSubmitAlert(null);
     setStep((prev) => Math.max(1, prev - 1));
   };
 
   const handleJumpStep = (stepNumber: number) => {
     if (isSubmitted || stepNumber > maxReachedStep) return;
     setErrors({});
+    setSubmitAlert(null);
     setStep(stepNumber);
   };
 
@@ -237,7 +245,7 @@ export function BookAppointmentContent() {
     }
 
     setIsSubmitting(true);
-    setSubmitError(null);
+    setSubmitAlert(null);
 
     const payloadSnapshot = {
       fullName: patient.fullName.trim(),
@@ -270,6 +278,8 @@ export function BookAppointmentContent() {
       });
 
       const data = (await response.json().catch(() => null)) as {
+        code?: string;
+        message?: string;
         error?: string;
         booking?: {
           id: string;
@@ -281,10 +291,23 @@ export function BookAppointmentContent() {
       } | null;
 
       if (!response.ok || !data?.booking?.id) {
-        setSubmitError(
-          data?.error ||
-            "Unable to submit your appointment request right now. Please try again or call 094923 44288."
-        );
+        if (response.status === 409 && data?.code === "DUPLICATE_APPOINTMENT") {
+          setSubmitAlert({
+            kind: "duplicate",
+            title: "Appointment Already Booked",
+            message:
+              "You have already submitted an appointment request for this date and time. Please check your existing booking before submitting again.",
+          });
+          return;
+        }
+
+        setSubmitAlert({
+          kind: "error",
+          message:
+            data?.message ||
+            data?.error ||
+            "Unable to submit your appointment request right now. Please try again or call 094923 44288.",
+        });
         return;
       }
 
@@ -311,9 +334,11 @@ export function BookAppointmentContent() {
       setWebsite("");
       setErrors({});
     } catch {
-      setSubmitError(
-        "Network error while submitting your request. Please check your connection and try again."
-      );
+      setSubmitAlert({
+        kind: "error",
+        message:
+          "Network error while submitting your request. Please check your connection and try again.",
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -321,7 +346,7 @@ export function BookAppointmentContent() {
 
   const handleStartOver = () => {
     setSubmittedBooking(null);
-    setSubmitError(null);
+    setSubmitAlert(null);
     setStep(1);
     setMaxReachedStep(1);
     setPatient({ fullName: "", phone: "", email: "" });
@@ -950,12 +975,23 @@ export function BookAppointmentContent() {
                       </dl>
                     </div>
 
-                    {submitError && (
+                    {submitAlert && (
                       <div
                         role="alert"
-                        className="mt-5 rounded-2xl border border-rose-300/45 bg-rose-950/55 px-4 py-3 text-[13.5px] leading-[1.55] text-rose-100"
+                        className={`mt-5 rounded-2xl border px-4 py-3.5 text-[13.5px] leading-[1.55] ${
+                          submitAlert.kind === "duplicate"
+                            ? "border-cyan-200/45 bg-[#0e3254]/85 text-cyan-50 shadow-[0_12px_30px_rgba(8,29,51,0.28)]"
+                            : "border-rose-300/45 bg-rose-950/55 text-rose-100"
+                        }`}
                       >
-                        {submitError}
+                        {submitAlert.title && (
+                          <p className="font-semibold text-white">
+                            {submitAlert.title}
+                          </p>
+                        )}
+                        <p className={submitAlert.title ? "mt-1 text-cyan-100/90" : ""}>
+                          {submitAlert.message}
+                        </p>
                       </div>
                     )}
 

@@ -34,6 +34,27 @@ const ALLOWED_TIME_SLOTS = new Map<string, number>(
   )
 );
 
+// Per-instance in-flight guard preventing simultaneous double-submits while
+// the DB partial unique index enforces cross-instance atomicity.
+const inFlightSlotKeys = new Set<string>();
+
+function normalizePhoneNumber(rawPhone: string): string {
+  const digits = rawPhone.replace(/\D/g, "");
+  return digits.length > 10 ? digits.slice(-10) : digits;
+}
+
+function duplicateAppointmentResponse() {
+  return NextResponse.json(
+    {
+      success: false,
+      code: "DUPLICATE_APPOINTMENT",
+      message:
+        "You have already submitted an appointment request for this date and time. Please check your existing booking.",
+    },
+    { status: 409, headers: { "Cache-Control": "no-store" } }
+  );
+}
+
 function getClientIp(request: NextRequest): string {
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
@@ -366,57 +387,46 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 10. Pre-check if another appointment is already confirmed for this exact date & time
-    const { data: existingConfirmed, error: conflictCheckError } =
-      await adminClient
+    // 10. Pre-check active slot state: duplicate same-phone (pending/confirmed) & confirmed-slot conflicts
+    const normalizedPhone = normalizePhoneNumber(rawPhone);
+    const activeSlotKey = `${normalizedPhone}|${preferredDate}|${preferredTime}`;
+
+    if (inFlightSlotKeys.has(activeSlotKey)) {
+      return duplicateAppointmentResponse();
+    }
+    inFlightSlotKeys.add(activeSlotKey);
+
+    try {
+      const { data: slotRows, error: conflictCheckError } = await adminClient
         .from("appointments")
-        .select("id")
+        .select("id, phone, status")
         .eq("preferred_date", preferredDate)
         .eq("preferred_time", preferredTime)
-        .eq("status", "confirmed")
-        .maybeSingle();
+        .in("status", ["pending", "confirmed"]);
 
-    if (conflictCheckError) {
-      return NextResponse.json(
-        {
-          error:
-            "Unable to verify slot availability with the booking database. Please try again or call 094923 44288.",
-        },
-        { status: 503 }
+      if (conflictCheckError) {
+        return NextResponse.json(
+          {
+            error:
+              "Unable to verify slot availability with the booking database. Please try again or call 094923 44288.",
+          },
+          { status: 503 }
+        );
+      }
+
+      const activeList = slotRows ?? [];
+
+      const hasDuplicatePhoneBooking = activeList.some(
+        (row) => normalizePhoneNumber(row.phone) === normalizedPhone
       );
-    }
+      if (hasDuplicatePhoneBooking) {
+        return duplicateAppointmentResponse();
+      }
 
-    if (existingConfirmed) {
-      return NextResponse.json(
-        {
-          error:
-            "This date and time slot already has a confirmed appointment. Please select another available time.",
-        },
-        { status: 409 }
+      const hasConfirmedSlotConflict = activeList.some(
+        (row) => row.status === "confirmed"
       );
-    }
-
-    // 11. Insert pending appointment request (always force status = 'pending' server-side)
-    const { data: created, error: insertError } = await adminClient
-      .from("appointments")
-      .insert({
-        patient_id: verifiedPatientId,
-        user_id: verifiedUserId,
-        full_name: fullName,
-        phone: rawPhone,
-        email: cleanEmail,
-        treatment,
-        preferred_date: preferredDate,
-        preferred_time: preferredTime,
-        notes: cleanNotes,
-        doctor_name: DOCTOR_PROFILE.name,
-        status: "pending",
-      })
-      .select("id, status, treatment, preferred_date, preferred_time, doctor_name")
-      .single();
-
-    if (insertError) {
-      if (insertError.code === "23505") {
+      if (hasConfirmedSlotConflict) {
         return NextResponse.json(
           {
             error:
@@ -426,41 +436,79 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      if (insertError.code === "23514") {
+      // 11. Insert pending appointment request (always force status = 'pending' server-side)
+      const { data: created, error: insertError } = await adminClient
+        .from("appointments")
+        .insert({
+          patient_id: verifiedPatientId,
+          user_id: verifiedUserId,
+          full_name: fullName,
+          phone: rawPhone,
+          email: cleanEmail,
+          treatment,
+          preferred_date: preferredDate,
+          preferred_time: preferredTime,
+          notes: cleanNotes,
+          doctor_name: DOCTOR_PROFILE.name,
+          status: "pending",
+        })
+        .select("id, status, treatment, preferred_date, preferred_time, doctor_name")
+        .single();
+
+      if (insertError) {
+        if (insertError.code === "23505") {
+          const errText = `${insertError.message ?? ""} ${insertError.details ?? ""}`;
+          if (errText.includes("idx_appointments_active_phone_slot_unique")) {
+            return duplicateAppointmentResponse();
+          }
+
+          return NextResponse.json(
+            {
+              error:
+                "This date and time slot already has a confirmed appointment. Please select another available time.",
+            },
+            { status: 409 }
+          );
+        }
+
+        if (insertError.code === "23514") {
+          return NextResponse.json(
+            {
+              error:
+                "One or more appointment details did not meet clinic scheduling rules. Please review your entries.",
+            },
+            { status: 400 }
+          );
+        }
+
         return NextResponse.json(
           {
             error:
-              "One or more appointment details did not meet clinic scheduling rules. Please review your entries.",
+              "Unable to save your appointment request right now. Please try again or call 094923 44288.",
           },
-          { status: 400 }
+          { status: 503 }
         );
       }
 
       return NextResponse.json(
         {
-          error:
-            "Unable to save your appointment request right now. Please try again or call 094923 44288.",
+          booking: {
+            id: created.id,
+            status: created.status,
+            treatment: created.treatment,
+            preferredDate: created.preferred_date,
+            preferredTime: created.preferred_time,
+            doctorName: created.doctor_name,
+          },
         },
-        { status: 503 }
+        {
+          status: 201,
+          headers: { "Cache-Control": "no-store" },
+        }
       );
+    } finally {
+      inFlightSlotKeys.delete(activeSlotKey);
     }
-
-    return NextResponse.json(
-      {
-        booking: {
-          id: created.id,
-          status: created.status,
-          treatment: created.treatment,
-          preferredDate: created.preferred_date,
-          preferredTime: created.preferred_time,
-          doctorName: created.doctor_name,
-        },
-      },
-      {
-        status: 201,
-        headers: { "Cache-Control": "no-store" },
-      }
-    );
   } catch {
     return NextResponse.json(
       {
