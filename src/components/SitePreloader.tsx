@@ -381,6 +381,7 @@ export function SitePreloader() {
       if (cancelled || disperseStartedAt !== null) return;
       disperseStartedAt = now;
       setPhase("exiting");
+      window.dispatchEvent(new CustomEvent("suhaas:preloader-exit"));
 
       document.documentElement.style.overflow = previousHtmlOverflow;
       setSmoothScrollLocked(false);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import Lenis from "lenis";
 import "lenis/dist/lenis.css";
 import gsap from "gsap";
@@ -50,6 +51,7 @@ export function scrollToSection(target: string) {
 }
 
 export function SmoothScroll() {
+  const pathname = usePathname();
   const lenisRef = useRef<Lenis | null>(null);
 
   useEffect(() => {
@@ -99,6 +101,21 @@ export function SmoothScroll() {
       activeLenis = null;
     };
   }, []);
+
+  // Synchronize scroll position and ScrollTrigger after client route changes
+  useEffect(() => {
+    const rafId = requestAnimationFrame(() => {
+      if (window.location.hash) {
+        scrollToSection(window.location.hash);
+      } else if (activeLenis) {
+        activeLenis.scrollTo(0, { immediate: true });
+      } else {
+        window.scrollTo(0, 0);
+      }
+      ScrollTrigger.refresh();
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [pathname]);
 
   return null;
 }

@@ -1,23 +1,57 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import gsap from "gsap";
 import { scrollToSection } from "./SmoothScroll";
 
 const NAV_LINKS = [
-  { label: "Home", href: "#home", id: "home" },
-  { label: "About", href: "#about", id: "about" },
-  { label: "Services", href: "#services", id: "services" },
-  { label: "Results", href: "#results", id: "results" },
-  { label: "Appointment", href: "#appointment", id: "appointment" },
-  { label: "Contact", href: "#contact", id: "contact" },
+  { label: "Home", href: "#home", id: "home", isRoute: false },
+  { label: "About", href: "#about", id: "about", isRoute: false },
+  { label: "Services", href: "#services", id: "services", isRoute: false },
+  { label: "Results", href: "#results", id: "results", isRoute: false },
+  { label: "Appointment", href: "/book-appointment", id: "appointment", isRoute: true },
+  { label: "Contact", href: "#contact", id: "contact", isRoute: false },
 ] as const;
 
 export function Navbar() {
-  const [activeId, setActiveId] = useState<string>("home");
+  const pathname = usePathname();
+  const isHomePage = pathname === "/";
+  const isAppointmentPage = pathname === "/book-appointment";
+  const headerRef = useRef<HTMLElement>(null);
+  const [activeId, setActiveId] = useState<string>(
+    isAppointmentPage ? "appointment" : "home"
+  );
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
-  // Scroll-spy across all SPA sections + scrolled navbar glass tint
+  // Subtle initial GSAP entrance for navbar items (Strict Mode safe via gsap.context)
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+
+    const mm = gsap.matchMedia();
+
+    mm.add("(prefers-reduced-motion: no-preference)", () => {
+      const ctx = gsap.context(() => {
+        gsap.from("[data-nav-animate]", {
+          y: -10,
+          opacity: 0,
+          duration: 0.55,
+          stagger: 0.05,
+          ease: "power3.out",
+          clearProps: "transform,opacity",
+        });
+      }, header);
+
+      return () => ctx.revert();
+    });
+
+    return () => mm.revert();
+  }, []);
+
+  // Scroll-spy across all SPA sections on homepage + scrolled navbar glass tint
   useEffect(() => {
     let rafId = 0;
 
@@ -25,10 +59,16 @@ export function Navbar() {
       rafId = 0;
       setScrolled(window.scrollY > 12);
 
+      if (!isHomePage) {
+        setActiveId(isAppointmentPage ? "appointment" : "");
+        return;
+      }
+
       // Determine active section based on sticky navbar clearance (140px)
       const checkLine = 140;
       let current = "home";
       for (const item of NAV_LINKS) {
+        if (item.isRoute) continue;
         const section = document.getElementById(item.id);
         if (!section) continue;
         const rect = section.getBoundingClientRect();
@@ -62,7 +102,7 @@ export function Navbar() {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
     };
-  }, []);
+  }, [isHomePage, isAppointmentPage]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -73,18 +113,26 @@ export function Navbar() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mobileOpen]);
 
-  const handleNavClick = (
+  const handleSectionClick = (
     e: React.MouseEvent<HTMLAnchorElement>,
     id: string
   ) => {
-    e.preventDefault();
     setMobileOpen(false);
+    if (!isHomePage) return;
+    e.preventDefault();
     setActiveId(id);
     scrollToSection(id);
   };
 
+  const resolveHref = (item: (typeof NAV_LINKS)[number]) => {
+    if (item.isRoute) return item.href;
+    if (isHomePage) return item.href;
+    return item.id === "home" ? "/" : `/#${item.id}`;
+  };
+
   return (
     <header
+      ref={headerRef}
       className={`sticky top-0 z-50 w-full transition-all duration-300 border-b ${
         scrolled
           ? "bg-[#1a436e]/82 border-white/20 shadow-[0_8px_30px_rgba(11,36,64,0.22)] backdrop-blur-xl"
@@ -93,9 +141,10 @@ export function Navbar() {
     >
       <div className="mx-auto flex h-[70px] max-w-[1380px] items-center justify-between px-5 sm:px-8 lg:px-12">
         {/* Left: Brand emblem + wordmark */}
-        <a
-          href="#home"
-          onClick={(e) => handleNavClick(e, "home")}
+        <Link
+          data-nav-animate
+          href="/"
+          onClick={(e) => handleSectionClick(e, "home")}
           className="group flex items-center gap-2.5 sm:gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/70 rounded-lg py-1"
           aria-label="Suhaas Dental Care Home"
         >
@@ -127,21 +176,31 @@ export function Navbar() {
           <span className="text-[15.5px] sm:text-[17px] font-medium tracking-[-0.015em] text-white whitespace-nowrap">
             Suhaas Dental Care
           </span>
-        </a>
+        </Link>
 
-        {/* Center: Single-Page Section Navigation */}
+        {/* Center: Navigation */}
         <nav
           aria-label="Primary Navigation"
           className="hidden lg:flex items-center gap-6 xl:gap-8"
         >
           {NAV_LINKS.map((item) => {
             const isActive = activeId === item.id;
+            const ariaCurrent = isActive
+              ? item.isRoute
+                ? "page"
+                : "location"
+              : undefined;
             return (
-              <a
+              <Link
+                data-nav-animate
                 key={item.id}
-                href={item.href}
-                onClick={(e) => handleNavClick(e, item.id)}
-                aria-current={isActive ? "location" : undefined}
+                href={resolveHref(item)}
+                onClick={
+                  item.isRoute
+                    ? () => setMobileOpen(false)
+                    : (e) => handleSectionClick(e, item.id)
+                }
+                aria-current={ariaCurrent}
                 className={`group relative py-1.5 text-[13.5px] font-medium tracking-[0.01em] transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/70 rounded ${
                   isActive ? "text-white" : "text-white/78 hover:text-white"
                 }`}
@@ -154,20 +213,20 @@ export function Navbar() {
                       : "opacity-0 scale-x-0 group-hover:opacity-75 group-hover:scale-x-100"
                   }`}
                 />
-              </a>
+              </Link>
             );
           })}
         </nav>
 
         {/* Right: Primary CTA + Mobile Toggle */}
-        <div className="flex items-center gap-3">
-          <a
-            href="#appointment"
-            onClick={(e) => handleNavClick(e, "appointment")}
+        <div data-nav-animate className="flex items-center gap-3">
+          <Link
+            href="/book-appointment"
+            onClick={() => setMobileOpen(false)}
             className="hidden sm:inline-flex items-center justify-center rounded-full bg-[#163a59]/88 px-5 py-2.5 text-[13px] font-medium tracking-[0.01em] text-white border border-white/16 shadow-[0_6px_22px_rgba(11,36,64,0.22),inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-300 hover:bg-[#1b466b] hover:border-cyan-200/40 hover:-translate-y-0.5 hover:shadow-[0_10px_28px_rgba(34,211,238,0.22)] active:translate-y-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/80"
           >
             Book Visit
-          </a>
+          </Link>
 
           <button
             type="button"
@@ -214,12 +273,21 @@ export function Navbar() {
           <nav aria-label="Mobile Navigation" className="flex flex-col gap-1">
             {NAV_LINKS.map((item) => {
               const isActive = activeId === item.id;
+              const ariaCurrent = isActive
+                ? item.isRoute
+                  ? "page"
+                  : "location"
+                : undefined;
               return (
-                <a
+                <Link
                   key={item.id}
-                  href={item.href}
-                  onClick={(e) => handleNavClick(e, item.id)}
-                  aria-current={isActive ? "location" : undefined}
+                  href={resolveHref(item)}
+                  onClick={
+                    item.isRoute
+                      ? () => setMobileOpen(false)
+                      : (e) => handleSectionClick(e, item.id)
+                  }
+                  aria-current={ariaCurrent}
                   className={`flex items-center justify-between rounded-xl px-4 py-3 text-[15px] font-medium transition-colors ${
                     isActive
                       ? "bg-white/16 text-white"
@@ -230,19 +298,19 @@ export function Navbar() {
                   {isActive && (
                     <span className="h-1.5 w-1.5 rounded-full bg-cyan-200 shadow-[0_0_8px_#a5f3fc]" />
                   )}
-                </a>
+                </Link>
               );
             })}
           </nav>
 
           <div className="mt-4 pt-4 border-t border-white/12">
-            <a
-              href="#appointment"
-              onClick={(e) => handleNavClick(e, "appointment")}
+            <Link
+              href="/book-appointment"
+              onClick={() => setMobileOpen(false)}
               className="flex w-full items-center justify-center rounded-full bg-white px-5 py-3 text-sm font-semibold text-[#103354] shadow-[0_8px_24px_rgba(6,22,40,0.28)] transition-colors hover:bg-cyan-50"
             >
               Book Visit
-            </a>
+            </Link>
           </div>
         </div>
       </div>

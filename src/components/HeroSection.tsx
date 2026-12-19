@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
+import Link from "next/link";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ToothHologram } from "./ToothHologram";
@@ -167,8 +168,19 @@ export function HeroSection() {
           },
         });
 
+        // Sync Hero entrance reveal with preloader exit if still at top of page
+        const onPreloaderExit = () => {
+          if (window.scrollY < 140) {
+            tl.restart();
+          }
+        };
+        window.addEventListener("suhaas:preloader-exit", onPreloaderExit, {
+          once: true,
+        });
+
         // 8. Subtle pointer parallax on desktop devices
         const stage = root.querySelector<HTMLElement>("[data-tooth-stage]");
+        let removePointer: (() => void) | undefined;
         if (stage && window.matchMedia("(pointer: fine)").matches) {
           const xTo = gsap.quickTo(stage, "x", { duration: 0.7, ease: "power2.out" });
           const yTo = gsap.quickTo(stage, "y", { duration: 0.7, ease: "power2.out" });
@@ -189,11 +201,16 @@ export function HeroSection() {
           root.addEventListener("pointermove", onPointerMove, { passive: true });
           root.addEventListener("pointerleave", onPointerLeave, { passive: true });
 
-          return () => {
+          removePointer = () => {
             root.removeEventListener("pointermove", onPointerMove);
             root.removeEventListener("pointerleave", onPointerLeave);
           };
         }
+
+        return () => {
+          window.removeEventListener("suhaas:preloader-exit", onPreloaderExit);
+          removePointer?.();
+        };
       }, root);
 
       return () => ctx.revert();
@@ -376,18 +393,14 @@ export function HeroSection() {
         <div className="relative flex flex-col items-center justify-center">
           {/* Primary Consultation CTA */}
           <div data-hero-bottom>
-            <a
+            <Link
               id="consultation"
-              href="#appointment"
-              onClick={(e) => {
-                e.preventDefault();
-                scrollToSection("appointment");
-              }}
+              href="/book-appointment"
               className="group relative inline-flex items-center justify-center gap-2.5 rounded-full bg-[#103354]/94 px-8 py-3.5 sm:px-9 sm:py-4 text-[14px] sm:text-[14.5px] font-medium tracking-[0.01em] text-white border border-white/20 shadow-[0_16px_38px_rgba(8,29,51,0.32),inset_0_1px_0_rgba(255,255,255,0.22)] backdrop-blur-md transition-all duration-300 hover:bg-[#15426b] hover:border-cyan-200/50 hover:-translate-y-0.5 hover:shadow-[0_20px_44px_rgba(34,211,238,0.28)] active:translate-y-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/80"
             >
               <span>Book a Consultation</span>
               <span className="h-1.5 w-1.5 rounded-full bg-cyan-300/85 opacity-0 -ml-1.5 transition-all duration-300 group-hover:opacity-100 group-hover:ml-0 shadow-[0_0_8px_#67e8f9]" />
-            </a>
+            </Link>
           </div>
 
           {/* Treatment Category Subtitle */}

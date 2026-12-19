@@ -27,13 +27,17 @@ export function ContactContent() {
     const mm = gsap.matchMedia();
 
     mm.add("(prefers-reduced-motion: no-preference)", () => {
-      const cleanups = [
-        registerSafeReveal(root, "[data-contact-reveal]", { y: 20, opacity: 0 }, 0.08),
-        registerSafeReveal(root, "[data-contact-info-card]", { y: 20, opacity: 0 }, 0.08),
-      ];
+      const cleanups: Array<{ disconnect: () => void }> = [];
+      const ctx = gsap.context(() => {
+        cleanups.push(
+          registerSafeReveal(root, "[data-contact-reveal]", { y: 20, opacity: 0 }, 0.08),
+          registerSafeReveal(root, "[data-contact-info-card]", { y: 20, opacity: 0 }, 0.08)
+        );
+      }, root);
 
       return () => {
         cleanups.forEach((c) => c.disconnect());
+        ctx.revert();
       };
     });
 
@@ -45,7 +49,7 @@ export function ContactContent() {
       id="contact"
       ref={rootRef}
       aria-label="Contact Suhaas Dental Care"
-      className="relative w-full overflow-hidden scroll-mt-[70px] bg-gradient-to-b from-[#183b5f] via-[#224c78] to-[#112e4b] pt-16 sm:pt-20 lg:pt-24 pb-12 sm:pb-16"
+      className="relative w-full overflow-hidden scroll-mt-[70px] bg-gradient-to-b from-[#204872] via-[#1b3f65] to-[#112e4b] pt-16 sm:pt-20 lg:pt-24 pb-12 sm:pb-16"
     >
       <div
         aria-hidden="true"
@@ -284,7 +288,7 @@ export function ContactContent() {
         </div>
 
         {/* Minimal Footer Strip */}
-        <footer className="mt-14 border-t border-white/14 pt-7 text-center text-[12.5px] text-white/68">
+        <footer data-contact-reveal className="mt-14 border-t border-white/14 pt-7 text-center text-[12.5px] text-white/68">
           <p>
             {CLINIC_INFO.name} &bull; {CLINIC_INFO.doctor} ({CLINIC_INFO.specialization}) &bull;{" "}
             {CLINIC_INFO.phoneDisplay}

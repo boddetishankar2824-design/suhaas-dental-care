@@ -84,47 +84,51 @@ export function ServicesContent() {
 
     // Unified pinned vertical-scroll-to-horizontal animation across Mobile, Tablet, and Desktop
     mm.add("(prefers-reduced-motion: no-preference)", () => {
-      const cleanups = [
-        registerSafeReveal(root, "[data-services-reveal]", { y: 18, opacity: 0 }, 0.08),
-        registerSafeReveal(root, "[data-why-card]", { y: 20, opacity: 0 }, 0.09),
-      ];
+      const cleanups: Array<{ disconnect: () => void }> = [];
+      let refreshId = 0;
 
-      viewport.scrollLeft = 0;
+      const ctx = gsap.context(() => {
+        cleanups.push(
+          registerSafeReveal(root, "[data-services-reveal]", { y: 18, opacity: 0 }, 0.08),
+          registerSafeReveal(root, "[data-why-card]", { y: 20, opacity: 0 }, 0.09)
+        );
 
-      const getScrollDistance = () =>
-        Math.max(0, track.scrollWidth - viewport.clientWidth);
+        viewport.scrollLeft = 0;
 
-      const getScrubDuration = () => {
-        const distance = getScrollDistance();
-        const isCompact = window.innerWidth < 1024;
-        return Math.max(520, Math.round(isCompact ? distance * 0.72 : distance));
-      };
+        const getScrollDistance = () =>
+          Math.max(0, track.scrollWidth - viewport.clientWidth);
 
-      const tween = gsap.to(track, {
-        x: () => -getScrollDistance(),
-        ease: "none",
-        scrollTrigger: {
-          trigger: pinStage,
-          start: "top top",
-          end: () => `+=${getScrubDuration()}`,
-          pin: true,
-          pinSpacing: true,
-          scrub: 0.65,
-          anticipatePin: 1,
-          invalidateOnRefresh: true,
-          onUpdate: (self) => updateProgressIndicator(self.progress),
-        },
-      });
+        const getScrubDuration = () => {
+          const distance = getScrollDistance();
+          const isCompact = window.innerWidth < 1024;
+          return Math.max(520, Math.round(isCompact ? distance * 0.72 : distance));
+        };
 
-      const refreshId = requestAnimationFrame(() => {
-        ScrollTrigger.refresh();
-      });
+        gsap.to(track, {
+          x: () => -getScrollDistance(),
+          ease: "none",
+          scrollTrigger: {
+            trigger: pinStage,
+            start: "top top",
+            end: () => `+=${getScrubDuration()}`,
+            pin: true,
+            pinSpacing: true,
+            scrub: 0.65,
+            anticipatePin: 1,
+            invalidateOnRefresh: true,
+            onUpdate: (self) => updateProgressIndicator(self.progress),
+          },
+        });
+
+        refreshId = requestAnimationFrame(() => {
+          ScrollTrigger.refresh();
+        });
+      }, root);
 
       return () => {
         cancelAnimationFrame(refreshId);
         cleanups.forEach((c) => c.disconnect());
-        tween.scrollTrigger?.kill();
-        tween.kill();
+        ctx.revert();
         gsap.set(track, { clearProps: "transform" });
         updateProgressIndicator(0);
       };

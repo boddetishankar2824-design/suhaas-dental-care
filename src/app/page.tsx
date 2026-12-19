@@ -3,7 +3,6 @@ import { HeroSection } from "@/components/HeroSection";
 import { AboutUsContent } from "@/components/AboutUsContent";
 import { ServicesContent } from "@/components/ServicesContent";
 import { ResultsContent } from "@/components/ResultsContent";
-import { BookAppointmentContent } from "@/components/BookAppointmentContent";
 import { ContactContent } from "@/components/ContactContent";
 
 export default function Home() {
@@ -15,7 +14,6 @@ export default function Home() {
         <AboutUsContent />
         <ServicesContent />
         <ResultsContent />
-        <BookAppointmentContent />
         <ContactContent />
       </main>
     </div>

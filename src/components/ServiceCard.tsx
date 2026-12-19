@@ -2,7 +2,7 @@
 
 import React from "react";
 import Image from "next/image";
-import { scrollToSection } from "./SmoothScroll";
+import Link from "next/link";
 import type { DentalServiceItem, ServiceIconKey } from "@/data/services";
 
 function ServiceIcon({ name }: { name: ServiceIconKey }) {
@@ -157,16 +157,12 @@ export function ServiceCard({
               </svg>
             </a>
 
-            <a
-              href="#appointment"
-              onClick={(e) => {
-                e.preventDefault();
-                scrollToSection("appointment");
-              }}
+            <Link
+              href="/book-appointment"
               className="inline-flex items-center gap-1.5 rounded-full border border-white/22 bg-white/12 px-3.5 py-1.5 text-[12px] font-medium text-white backdrop-blur-sm transition-all duration-200 hover:border-cyan-200/50 hover:bg-cyan-300/20"
             >
               <span>Book Visit</span>
-            </a>
+            </Link>
           </div>
         </div>
       </article>

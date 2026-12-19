@@ -2,9 +2,10 @@
 
 import React, { useEffect, useRef } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { registerSafeReveal } from "@/lib/useSectionReveal";
+import { registerClipReveal, registerSafeReveal } from "@/lib/useSectionReveal";
 import { scrollToSection } from "./SmoothScroll";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -97,36 +98,41 @@ export function AboutUsContent() {
     const mm = gsap.matchMedia();
 
     mm.add("(prefers-reduced-motion: no-preference)", () => {
-      const cleanups = [
-        registerSafeReveal(root, "[data-about-reveal]", { y: 20, opacity: 0 }, 0.08),
-        registerSafeReveal(root, "[data-story-card]", { y: 20, opacity: 0 }, 0.1),
-        registerSafeReveal(root, "[data-approach-card]", { y: 18, opacity: 0 }, 0.09),
-        registerSafeReveal(root, "[data-value-card]", { y: 22, opacity: 0 }, 0.1),
-      ];
+      const cleanups: Array<{ disconnect: () => void }> = [];
+      const ctx = gsap.context(() => {
+        cleanups.push(
+          registerSafeReveal(root, "[data-about-reveal]", { y: 20, opacity: 0 }, 0.08),
+          registerSafeReveal(root, "[data-story-card]", { y: 20, opacity: 0 }, 0.1),
+          registerSafeReveal(root, "[data-approach-card]", { y: 18, opacity: 0 }, 0.09),
+          registerSafeReveal(root, "[data-value-card]", { y: 22, opacity: 0 }, 0.1),
+          registerClipReveal(root, "[data-about-clip]", 0.08)
+        );
 
-      gsap.to("[data-about-float]", {
-        y: -7,
-        duration: 3.8,
-        ease: "sine.inOut",
-        repeat: -1,
-        yoyo: true,
-      });
-
-      gsap.fromTo(
-        "[data-tech-scan]",
-        { yPercent: -15, opacity: 0.25 },
-        {
-          yPercent: 520,
-          opacity: 0.85,
+        gsap.to("[data-about-float]", {
+          y: -7,
           duration: 3.8,
           ease: "sine.inOut",
           repeat: -1,
           yoyo: true,
-        }
-      );
+        });
+
+        gsap.fromTo(
+          "[data-tech-scan]",
+          { yPercent: -15, opacity: 0.25 },
+          {
+            yPercent: 520,
+            opacity: 0.85,
+            duration: 3.8,
+            ease: "sine.inOut",
+            repeat: -1,
+            yoyo: true,
+          }
+        );
+      }, root);
 
       return () => {
         cleanups.forEach((c) => c.disconnect());
+        ctx.revert();
       };
     });
 
@@ -218,17 +224,13 @@ export function AboutUsContent() {
               </p>
 
               <div className="mt-8 flex flex-wrap items-center justify-center lg:justify-start gap-3.5">
-                <a
-                  href="#appointment"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    scrollToSection("appointment");
-                  }}
+                <Link
+                  href="/book-appointment"
                   className="group inline-flex items-center justify-center gap-2.5 rounded-full bg-[#103354]/94 px-7 py-3.5 text-[14px] font-medium tracking-[0.01em] text-white border border-white/20 shadow-[0_14px_34px_rgba(8,29,51,0.28),inset_0_1px_0_rgba(255,255,255,0.22)] backdrop-blur-md transition-all duration-300 hover:bg-[#15426b] hover:border-cyan-200/50 hover:-translate-y-0.5 hover:shadow-[0_18px_40px_rgba(34,211,238,0.26)]"
                 >
                   <span>Book a Consultation</span>
                   <span className="h-1.5 w-1.5 rounded-full bg-cyan-300/90 opacity-0 -ml-1.5 transition-all duration-300 group-hover:opacity-100 group-hover:ml-0 shadow-[0_0_8px_#67e8f9]" />
-                </a>
+                </Link>
 
                 <a
                   href="#services"
@@ -265,7 +267,7 @@ export function AboutUsContent() {
               </div>
 
               <div data-about-reveal className="relative rounded-[24px] border border-white/28 bg-white/10 p-2 backdrop-blur-md shadow-[0_22px_50px_rgba(9,32,58,0.22)]">
-                <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden rounded-[18px]">
+                <div data-about-clip className="relative aspect-[16/10] w-full shrink-0 overflow-hidden rounded-[18px]">
                   <Image
                     src="/images/about-story-consultation.webp"
                     alt="Dental specialist consulting calmly with a patient at Suhaas Dental Care"
@@ -348,7 +350,7 @@ export function AboutUsContent() {
                 />
 
                 <div className="relative overflow-hidden rounded-[24px] border border-cyan-200/28 bg-[#0f2b48]/70 p-2 backdrop-blur-xl shadow-[0_24px_56px_rgba(5,19,36,0.38)]">
-                  <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden rounded-[18px]">
+                  <div data-about-clip className="relative aspect-[16/9] w-full shrink-0 overflow-hidden rounded-[18px]">
                     <Image
                       src="/images/about-tech-scanner.webp"
                       alt="Cordless 3D intraoral dental scanner with glowing cyan digital arch visualization"

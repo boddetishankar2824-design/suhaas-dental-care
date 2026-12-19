@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import {
@@ -9,9 +10,9 @@ import {
   TRANSFORMATION_BENEFITS,
   type TransformationBenefit,
 } from "@/data/results";
-import { registerSafeReveal } from "@/lib/useSectionReveal";
+import { registerClipReveal, registerSafeReveal } from "@/lib/useSectionReveal";
 import { BeforeAfterSlider, type ComparisonSlide } from "./BeforeAfterSlider";
-import { scrollToElement, scrollToSection } from "./SmoothScroll";
+import { scrollToElement } from "./SmoothScroll";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -67,30 +68,36 @@ export function ResultsContent() {
 
     // Header and bottom benefit reveals on all screen sizes (respecting reduced-motion only)
     mm.add("(prefers-reduced-motion: no-preference)", () => {
-      const cleanups = [
-        registerSafeReveal(root, "[data-results-reveal]", { y: 18, opacity: 0 }, 0.08),
-        registerSafeReveal(root, "[data-benefit-card]", { y: 20, opacity: 0 }, 0.09),
-      ];
+      const cleanups: Array<{ disconnect: () => void }> = [];
+      const ctx = gsap.context(() => {
+        cleanups.push(
+          registerSafeReveal(root, "[data-results-reveal]", { y: 18, opacity: 0 }, 0.08),
+          registerSafeReveal(root, "[data-story-step]", { y: 18 }, 0.08),
+          registerClipReveal(root, "[data-results-clip]", 0.06),
+          registerSafeReveal(root, "[data-benefit-card]", { y: 20, opacity: 0 }, 0.09)
+        );
+      }, root);
 
       return () => {
         cleanups.forEach((c) => c.disconnect());
+        ctx.revert();
       };
     });
 
     // Scroll-triggered active result switching across BOTH mobile & desktop viewports
-    const triggers: ScrollTrigger[] = [];
-    stepRefs.current.forEach((el, idx) => {
-      if (!el) return;
-      const st = ScrollTrigger.create({
-        trigger: el,
-        start: () => (window.innerWidth >= 1024 ? "top 58%" : "top 74%"),
-        end: () => (window.innerWidth >= 1024 ? "bottom 42%" : "bottom 48%"),
-        invalidateOnRefresh: true,
-        onEnter: () => setActiveIndex(idx),
-        onEnterBack: () => setActiveIndex(idx),
+    const switchCtx = gsap.context(() => {
+      stepRefs.current.forEach((el, idx) => {
+        if (!el) return;
+        ScrollTrigger.create({
+          trigger: el,
+          start: () => (window.innerWidth >= 1024 ? "top 58%" : "top 74%"),
+          end: () => (window.innerWidth >= 1024 ? "bottom 42%" : "bottom 48%"),
+          invalidateOnRefresh: true,
+          onEnter: () => setActiveIndex(idx),
+          onEnterBack: () => setActiveIndex(idx),
+        });
       });
-      triggers.push(st);
-    });
+    }, root);
 
     const refreshId = requestAnimationFrame(() => {
       ScrollTrigger.refresh();
@@ -98,7 +105,7 @@ export function ResultsContent() {
 
     return () => {
       cancelAnimationFrame(refreshId);
-      triggers.forEach((t) => t.kill());
+      switchCtx.revert();
       mm.revert();
     };
   }, []);
@@ -123,7 +130,7 @@ export function ResultsContent() {
       id="results"
       ref={rootRef}
       aria-label="Results and Smile Gallery"
-      className="relative w-full overflow-x-clip bg-[linear-gradient(180deg,#275482_0%,#346495_34%,#26517e_74%,#3a6c9d_100%)] py-16 sm:py-20 lg:py-24 scroll-mt-[70px]"
+      className="relative w-full overflow-x-clip bg-[linear-gradient(180deg,#275482_0%,#346495_34%,#26517e_74%,#204872_100%)] py-16 sm:py-20 lg:py-24 scroll-mt-[70px]"
     >
       {/* Ambient backdrop lights isolated so CSS sticky works on desktop and mobile */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -298,7 +305,10 @@ export function ResultsContent() {
 
                   {/* Before & After Comparison Thumbnails */}
                   <div className="mt-4 sm:mt-5 grid grid-cols-2 gap-3 sm:gap-3.5">
-                    <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden rounded-xl sm:rounded-2xl border border-white/20 bg-[#103252]">
+                    <div
+                      data-results-clip
+                      className="relative aspect-[4/3] w-full shrink-0 overflow-hidden rounded-xl sm:rounded-2xl border border-white/20 bg-[#103252]"
+                    >
                       <Image
                         src={item.beforeImage}
                         alt={item.beforeAlt}
@@ -316,7 +326,10 @@ export function ResultsContent() {
                       </span>
                     </div>
 
-                    <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden rounded-xl sm:rounded-2xl border border-cyan-200/35 bg-[#103252]">
+                    <div
+                      data-results-clip
+                      className="relative aspect-[4/3] w-full shrink-0 overflow-hidden rounded-xl sm:rounded-2xl border border-cyan-200/35 bg-[#103252]"
+                    >
                       <Image
                         src={item.afterImage}
                         alt={item.afterAlt}
@@ -376,17 +389,13 @@ export function ResultsContent() {
           </div>
 
           <div data-results-reveal className="mt-10 flex justify-center">
-            <a
-              href="#appointment"
-              onClick={(e) => {
-                e.preventDefault();
-                scrollToSection("appointment");
-              }}
+            <Link
+              href="/book-appointment"
               className="group inline-flex items-center justify-center gap-2.5 rounded-full bg-[#103354]/94 px-8 py-3.5 text-[14px] font-medium tracking-[0.01em] text-white border border-white/22 shadow-[0_14px_34px_rgba(8,29,51,0.28),inset_0_1px_0_rgba(255,255,255,0.22)] backdrop-blur-md transition-all duration-300 hover:bg-[#15426b] hover:border-cyan-200/50 hover:-translate-y-0.5 hover:shadow-[0_18px_40px_rgba(34,211,238,0.26)]"
             >
               <span>Book a Consultation</span>
               <span className="h-1.5 w-1.5 rounded-full bg-cyan-300/90 opacity-0 -ml-1.5 transition-all duration-300 group-hover:opacity-100 group-hover:ml-0 shadow-[0_0_8px_#67e8f9]" />
-            </a>
+            </Link>
           </div>
         </div>
       </div>
