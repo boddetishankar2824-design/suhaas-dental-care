@@ -30,11 +30,11 @@ const LINE_ONE_SEGMENTS: readonly TextSegment[] = [
   {
     text: "Where",
     className:
-      "font-sans text-[0.3em] sm:text-[0.26em] font-medium uppercase tracking-[0.34em] text-cyan-200/80 align-middle mr-3 sm:mr-5",
+      "block mb-2 md:mb-0 md:inline font-sans text-[11px] md:text-[0.26em] font-medium uppercase tracking-[0.38em] md:tracking-[0.34em] text-cyan-200/82 md:align-middle md:mr-5",
   },
   {
     text: "Precision",
-    className: `${syne.className} font-bold tracking-[-0.04em] text-white`,
+    className: `${syne.className} block md:inline font-bold tracking-[-0.035em] md:tracking-[-0.04em] text-white`,
   },
 ];
 
@@ -183,7 +183,7 @@ export function HeroTransitionSection() {
     <section
       ref={sectionRef}
       aria-label="Suhaas Dental Care Philosophy"
-      className="relative flex h-[100lvh] min-h-[100svh] md:h-[100svh] w-full items-start md:items-center justify-center overflow-hidden bg-[#7fb3df] px-6 sm:px-10 lg:px-16"
+      className="relative flex h-[100lvh] min-h-[100svh] md:h-[100svh] w-full items-start md:items-center justify-center overflow-hidden bg-[#7fb3df] px-5 sm:px-10 lg:px-16"
     >
       {/* Preserved Deep Navy & Cyan Architectural Grid Reveal */}
       <div
@@ -195,9 +195,9 @@ export function HeroTransitionSection() {
         <div className="absolute inset-0 bg-[radial-gradient(62%_48%_at_50%_52%,rgba(114,224,255,0.10)_0%,rgba(16,51,84,0.28)_48%,transparent_80%)]" />
       </div>
 
-      {/* Asymmetrical Editorial-Futuristic Typography (optically centered below 70px navbar on mobile) */}
-      <div className="relative z-10 mx-auto flex w-full max-w-[1140px] min-h-[calc(100svh-70px)] mt-[70px] pb-[12svh] md:min-h-0 md:mt-0 md:pb-0 flex-col items-center justify-center md:items-start">
-        <div className="flex flex-col items-center md:items-start">
+      {/* Asymmetrical Editorial-Futuristic Typography (centered symmetrically on mobile, stepped on md+) */}
+      <div className="relative z-10 mx-auto flex w-full max-w-[1140px] min-h-[calc(100svh-70px)] mt-[70px] pb-[10svh] md:min-h-0 md:mt-0 md:pb-0 flex-col items-center justify-center md:items-start">
+        <div className="flex w-full md:w-auto flex-col items-center md:items-start">
           <p
             data-trans-eyebrow
             className={`${syne.className} text-center md:text-left text-[9.5px] sm:text-[11px] font-medium uppercase tracking-[0.24em] sm:tracking-[0.36em] text-cyan-200/75 motion-safe:opacity-0 motion-reduce:opacity-100`}
@@ -208,7 +208,7 @@ export function HeroTransitionSection() {
           <div
             data-trans-rule
             aria-hidden="true"
-            className="mt-3 mb-5 sm:mt-4 sm:mb-10 h-px w-24 sm:w-36 origin-center md:origin-left bg-gradient-to-r from-cyan-200/70 via-cyan-200/30 to-transparent motion-safe:opacity-0 motion-reduce:opacity-100"
+            className="mt-3 mb-6 sm:mt-4 sm:mb-10 h-px w-24 sm:w-36 origin-center md:origin-left bg-gradient-to-r from-transparent via-cyan-200/65 to-transparent md:from-cyan-200/70 md:via-cyan-200/30 md:to-transparent motion-safe:opacity-0 motion-reduce:opacity-100"
           />
         </div>
 
@@ -217,22 +217,22 @@ export function HeroTransitionSection() {
             Where Precision Meets the Art of Smiling.
           </span>
 
-          {/* Step 1 — Left-anchored futuristic sans precision */}
+          {/* Step 1 — Centered on mobile, left-anchored on desktop */}
           <CharacterLine
             segments={LINE_ONE_SEGMENTS}
-            wrapperClassName="block py-1 sm:py-1.5 text-[36px] sm:text-[58px] md:text-[72px] lg:text-[88px] xl:text-[98px] leading-[1.02]"
+            wrapperClassName="block w-full md:w-auto py-0.5 sm:py-1.5 text-[clamp(2.2rem,10.5vw,3.6rem)] md:text-[72px] lg:text-[88px] xl:text-[98px] leading-[1.04] md:leading-[1.02]"
           />
 
-          {/* Step 2 — Mid-canvas bridge */}
+          {/* Step 2 — Balanced responsive bridge */}
           <CharacterLine
             segments={LINE_TWO_SEGMENTS}
-            wrapperClassName="mt-1.5 sm:mt-3 block md:pl-[12%] lg:pl-[18%] py-1 text-[28px] sm:text-[42px] md:text-[50px] lg:text-[60px] xl:text-[68px] leading-[1.1]"
+            wrapperClassName="mt-2 sm:mt-3 block w-full md:w-auto md:pl-[12%] lg:pl-[18%] py-0.5 sm:py-1 text-[clamp(1.6rem,6.8vw,2.5rem)] md:text-[50px] lg:text-[60px] xl:text-[68px] leading-[1.12] md:leading-[1.1]"
           />
 
-          {/* Step 3 — Right-anchored sculptural Bodoni Moda finale */}
+          {/* Step 3 — Centered sculptural Bodoni Moda finale on mobile, right-anchored on desktop */}
           <CharacterLine
             segments={LINE_THREE_SEGMENTS}
-            wrapperClassName="mt-0.5 sm:mt-2 block md:self-end md:text-right px-2 sm:px-3 py-1 sm:py-2 text-[50px] sm:text-[78px] md:text-[96px] lg:text-[116px] xl:text-[132px] tracking-[-0.025em] leading-[1.02]"
+            wrapperClassName="mt-1 sm:mt-2 block w-full md:w-auto md:self-end md:text-right px-1 sm:px-3 py-1 sm:py-2 text-[clamp(2.55rem,11.8vw,4.75rem)] md:text-[96px] lg:text-[116px] xl:text-[132px] tracking-[-0.02em] md:tracking-[-0.025em] leading-[1.04] md:leading-[1.02]"
           />
         </blockquote>
       </div>
