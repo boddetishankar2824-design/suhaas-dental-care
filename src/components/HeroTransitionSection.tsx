@@ -131,7 +131,7 @@ export function HeroTransitionSection() {
 
         // Stages 2-3: Pinned section with balanced letter-by-letter fade + optical focus
         const getScrollDistance = () =>
-          window.innerWidth < 1024 ? 1950 : 2700;
+          window.innerWidth < 1024 ? 1750 : 2700;
 
         const tl = gsap.timeline({
           scrollTrigger: {
@@ -183,7 +183,7 @@ export function HeroTransitionSection() {
     <section
       ref={sectionRef}
       aria-label="Suhaas Dental Care Philosophy"
-      className="relative flex h-[100svh] w-full items-center justify-center overflow-hidden bg-[#7fb3df] px-6 sm:px-10 lg:px-16"
+      className="relative flex h-[100lvh] min-h-[100svh] md:h-[100svh] w-full items-start md:items-center justify-center overflow-hidden bg-[#7fb3df] px-6 sm:px-10 lg:px-16"
     >
       {/* Preserved Deep Navy & Cyan Architectural Grid Reveal */}
       <div
@@ -195,8 +195,8 @@ export function HeroTransitionSection() {
         <div className="absolute inset-0 bg-[radial-gradient(62%_48%_at_50%_52%,rgba(114,224,255,0.10)_0%,rgba(16,51,84,0.28)_48%,transparent_80%)]" />
       </div>
 
-      {/* Asymmetrical Editorial-Futuristic Typography */}
-      <div className="relative z-10 mx-auto flex w-full max-w-[1140px] flex-col items-center md:items-start">
+      {/* Asymmetrical Editorial-Futuristic Typography (optically centered below 70px navbar on mobile) */}
+      <div className="relative z-10 mx-auto flex w-full max-w-[1140px] min-h-[calc(100svh-70px)] mt-[70px] pb-[12svh] md:min-h-0 md:mt-0 md:pb-0 flex-col items-center justify-center md:items-start">
         <div className="flex flex-col items-center md:items-start">
           <p
             data-trans-eyebrow
@@ -208,7 +208,7 @@ export function HeroTransitionSection() {
           <div
             data-trans-rule
             aria-hidden="true"
-            className="mt-3.5 mb-7 sm:mt-4 sm:mb-10 h-px w-24 sm:w-36 origin-center md:origin-left bg-gradient-to-r from-cyan-200/70 via-cyan-200/30 to-transparent motion-safe:opacity-0 motion-reduce:opacity-100"
+            className="mt-3 mb-5 sm:mt-4 sm:mb-10 h-px w-24 sm:w-36 origin-center md:origin-left bg-gradient-to-r from-cyan-200/70 via-cyan-200/30 to-transparent motion-safe:opacity-0 motion-reduce:opacity-100"
           />
         </div>
 
@@ -220,19 +220,19 @@ export function HeroTransitionSection() {
           {/* Step 1 — Left-anchored futuristic sans precision */}
           <CharacterLine
             segments={LINE_ONE_SEGMENTS}
-            wrapperClassName="block py-1 sm:py-1.5 text-[34px] sm:text-[58px] md:text-[72px] lg:text-[88px] xl:text-[98px] leading-[1.02]"
+            wrapperClassName="block py-1 sm:py-1.5 text-[36px] sm:text-[58px] md:text-[72px] lg:text-[88px] xl:text-[98px] leading-[1.02]"
           />
 
           {/* Step 2 — Mid-canvas bridge */}
           <CharacterLine
             segments={LINE_TWO_SEGMENTS}
-            wrapperClassName="mt-2 sm:mt-3 block md:pl-[12%] lg:pl-[18%] py-1 text-[26px] sm:text-[42px] md:text-[50px] lg:text-[60px] xl:text-[68px] leading-[1.1]"
+            wrapperClassName="mt-1.5 sm:mt-3 block md:pl-[12%] lg:pl-[18%] py-1 text-[28px] sm:text-[42px] md:text-[50px] lg:text-[60px] xl:text-[68px] leading-[1.1]"
           />
 
           {/* Step 3 — Right-anchored sculptural Bodoni Moda finale */}
           <CharacterLine
             segments={LINE_THREE_SEGMENTS}
-            wrapperClassName="mt-1 sm:mt-2 block md:self-end md:text-right px-2 sm:px-3 py-1.5 sm:py-2 text-[46px] sm:text-[78px] md:text-[96px] lg:text-[116px] xl:text-[132px] tracking-[-0.025em] leading-[1.02]"
+            wrapperClassName="mt-0.5 sm:mt-2 block md:self-end md:text-right px-2 sm:px-3 py-1 sm:py-2 text-[50px] sm:text-[78px] md:text-[96px] lg:text-[116px] xl:text-[132px] tracking-[-0.025em] leading-[1.02]"
           />
         </blockquote>
       </div>
