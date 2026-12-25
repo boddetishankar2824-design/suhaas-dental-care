@@ -13,6 +13,7 @@ import {
 import { registerClipReveal, registerSafeReveal } from "@/lib/useSectionReveal";
 import { BeforeAfterSlider, type ComparisonSlide } from "./BeforeAfterSlider";
 import { scrollToElement } from "./SmoothScroll";
+import { DentalGridLayer } from "./DentalGridLayer";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -134,6 +135,7 @@ export function ResultsContent() {
     >
       {/* Ambient backdrop lights isolated so CSS sticky works on desktop and mobile */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <DentalGridLayer />
         <div className="absolute left-1/2 top-[12%] h-[400px] w-[720px] -translate-x-1/2 rounded-full bg-cyan-200/18 blur-3xl" />
         <div className="hero-light-shaft absolute right-[10%] top-[8%] h-[48%] w-[10%] opacity-30 blur-2xl" />
         <div className="absolute left-[4%] bottom-[24%] h-[360px] w-[360px] rounded-full bg-cyan-300/12 blur-3xl" />

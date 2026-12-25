@@ -5,6 +5,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { CLINIC_INFO, WHATSAPP_TOPICS } from "@/data/contact";
 import { registerSafeReveal } from "@/lib/useSectionReveal";
+import { DentalGridLayer } from "./DentalGridLayer";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -51,10 +52,10 @@ export function ContactContent() {
       aria-label="Contact Suhaas Dental Care"
       className="relative w-full overflow-hidden scroll-mt-[70px] bg-gradient-to-b from-[#204872] via-[#1b3f65] to-[#112e4b] pt-16 sm:pt-20 lg:pt-24 pb-12 sm:pb-16"
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(50%_45%_at_50%_20%,rgba(143,225,255,0.14),transparent_72%)]"
-      />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <DentalGridLayer />
+        <div className="absolute inset-0 bg-[radial-gradient(50%_45%_at_50%_20%,rgba(143,225,255,0.14),transparent_72%)]" />
+      </div>
 
       <div className="relative z-10 mx-auto max-w-[1380px] px-5 sm:px-8 lg:px-12">
         {/* Header */}

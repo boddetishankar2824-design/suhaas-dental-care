@@ -1,5 +1,6 @@
 import { Navbar } from "@/components/Navbar";
 import { HeroSection } from "@/components/HeroSection";
+import { HeroTransitionSection } from "@/components/HeroTransitionSection";
 import { AboutUsContent } from "@/components/AboutUsContent";
 import { ServicesContent } from "@/components/ServicesContent";
 import { ResultsContent } from "@/components/ResultsContent";
@@ -11,6 +12,7 @@ export default function Home() {
       <Navbar />
       <main className="flex-1">
         <HeroSection />
+        <HeroTransitionSection />
         <AboutUsContent />
         <ServicesContent />
         <ResultsContent />

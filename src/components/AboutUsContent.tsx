@@ -7,6 +7,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { registerClipReveal, registerSafeReveal } from "@/lib/useSectionReveal";
 import { scrollToSection } from "./SmoothScroll";
+import { DentalGridLayer } from "./DentalGridLayer";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -148,6 +149,7 @@ export function AboutUsContent() {
     >
       {/* Ambient backdrop lights isolated inside their own overflow-hidden layer so CSS sticky stays unbroken */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <DentalGridLayer />
         <div className="hero-light-shaft absolute right-[8%] top-[6%] h-[42%] w-[11%] opacity-35 blur-2xl" />
         <div className="absolute -left-24 top-[14%] h-[360px] w-[360px] rounded-full bg-cyan-200/20 blur-3xl" />
         <div className="absolute right-[12%] top-[52%] h-[420px] w-[420px] rounded-full bg-cyan-300/14 blur-3xl" />

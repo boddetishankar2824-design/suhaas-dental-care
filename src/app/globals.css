@@ -80,6 +80,24 @@
   );
 }
 
+/* Signature Suhaas Dental Care cyan architectural grid background */
+.dental-grid-pattern {
+  background-image:
+    linear-gradient(rgba(165, 243, 252, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(165, 243, 252, 0.055) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(
+    ellipse 78% 72% at 50% 50%,
+    #000 25%,
+    transparent 84%
+  );
+  mask-image: radial-gradient(
+    ellipse 78% 72% at 50% 50%,
+    #000 25%,
+    transparent 84%
+  );
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto !important;

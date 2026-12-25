@@ -16,6 +16,7 @@ import {
 import { registerSafeReveal } from "@/lib/useSectionReveal";
 import { supabase } from "@/lib/supabase";
 import { AppointmentCalendar } from "./AppointmentCalendar";
+import { DentalGridLayer } from "./DentalGridLayer";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -583,6 +584,7 @@ export function BookAppointmentContent() {
       className="relative w-full min-h-[calc(100svh-70px)] overflow-hidden bg-gradient-to-b from-[#1e466f] via-[#1b3f65] to-[#112e4b] py-10 sm:py-14 lg:py-16"
     >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <DentalGridLayer />
         <div className="absolute right-[6%] top-[10%] h-[360px] w-[420px] rounded-full bg-cyan-300/18 blur-3xl" />
         <div className="absolute -left-24 bottom-[10%] h-[300px] w-[300px] rounded-full bg-sky-300/14 blur-3xl" />
       </div>

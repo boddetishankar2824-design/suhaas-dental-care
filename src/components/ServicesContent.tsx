@@ -10,6 +10,7 @@ import {
 } from "@/data/services";
 import { registerSafeReveal } from "@/lib/useSectionReveal";
 import { ServiceCard } from "./ServiceCard";
+import { DentalGridLayer } from "./DentalGridLayer";
 
 gsap.registerPlugin(ScrollTrigger);
 ScrollTrigger.config({ ignoreMobileResize: true });
@@ -165,7 +166,7 @@ export function ServicesContent() {
       >
         {/* Decorative lights isolated inside inset layer */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="absolute inset-0 bg-[linear-gradient(rgba(165,243,252,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(165,243,252,0.05)_1px,transparent_1px)] bg-[size:44px_44px] [mask-image:radial-gradient(ellipse_78%_72%_at_55%_45%,#000_25%,transparent_84%)]" />
+          <DentalGridLayer />
           <div className="absolute right-[6%] top-[10%] h-[380px] w-[460px] rounded-full bg-cyan-300/14 blur-3xl" />
           <div className="absolute left-[4%] bottom-[12%] h-[320px] w-[320px] rounded-full bg-sky-200/10 blur-3xl" />
         </div>
@@ -254,10 +255,10 @@ export function ServicesContent() {
 
       {/* PART 2: WHY PATIENTS CHOOSE SUHAAS DENTAL CARE (Natural vertical flow after pin releases) */}
       <div className="relative w-full bg-gradient-to-b from-[#224c78] to-[#275482] py-14 sm:py-16 lg:py-20">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(50%_45%_at_50%_20%,rgba(143,225,255,0.12),transparent_72%)]"
-        />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+          <DentalGridLayer />
+          <div className="absolute inset-0 bg-[radial-gradient(50%_45%_at_50%_20%,rgba(143,225,255,0.12),transparent_72%)]" />
+        </div>
 
         <div className="relative z-10 mx-auto max-w-[1380px] px-5 sm:px-8 lg:px-12">
           <div data-services-reveal className="mx-auto max-w-[680px] text-center">

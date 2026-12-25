@@ -6,6 +6,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ToothHologram } from "./ToothHologram";
 import { scrollToSection } from "./SmoothScroll";
+import { DentalGridLayer } from "./DentalGridLayer";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -232,6 +233,7 @@ export function HeroSection() {
     >
       {/* Subtle architectural glass light shafts & soft floor horizon mist */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <DentalGridLayer />
         {/* Right-side vertical architectural light panes matching reference */}
         <div className="hero-light-shaft absolute right-[13%] top-[10%] h-[78%] w-[10%] opacity-40 blur-2xl" />
         <div className="hero-light-shaft absolute right-[5%] top-[18%] h-[74%] w-[6%] opacity-30 blur-xl" />
