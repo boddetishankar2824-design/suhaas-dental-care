@@ -25,6 +25,7 @@ export function Navbar() {
   );
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [overToothStudy, setOverToothStudy] = useState(false);
 
   // Subtle initial GSAP entrance for navbar items (Strict Mode safe via gsap.context)
   useEffect(() => {
@@ -60,9 +61,24 @@ export function Navbar() {
       setScrolled(window.scrollY > 12);
 
       if (!isHomePage) {
+        setOverToothStudy(false);
         setActiveId(isAppointmentPage ? "appointment" : "");
         return;
       }
+
+      const prefersReduced = window.matchMedia(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
+      const toothStudy = document.querySelector<HTMLElement>("[data-tooth-study]");
+      const toothRect = toothStudy?.getBoundingClientRect();
+      setOverToothStudy(
+        Boolean(
+          !prefersReduced &&
+            toothRect &&
+            toothRect.top <= 42 &&
+            toothRect.bottom > 70
+        )
+      );
 
       // Determine active section based on sticky navbar clearance (140px)
       const checkLine = 140;
@@ -133,10 +149,12 @@ export function Navbar() {
   return (
     <header
       ref={headerRef}
-      className={`sticky top-0 z-50 w-full transition-all duration-300 border-b ${
-        scrolled
-          ? "bg-[#1a436e]/82 border-white/20 shadow-[0_8px_30px_rgba(11,36,64,0.22)] backdrop-blur-xl"
-          : "bg-[#5682ad]/30 border-white/14 backdrop-blur-md"
+      className={`sticky top-0 z-50 w-full transition-colors duration-500 border-b ${
+        overToothStudy
+          ? "bg-[#eaeef2]/82 border-[#0c2745]/10 shadow-[0_6px_24px_rgba(11,36,64,0.08)] backdrop-blur-xl"
+          : scrolled
+            ? "bg-[#1a436e]/82 border-white/20 shadow-[0_8px_30px_rgba(11,36,64,0.22)] backdrop-blur-xl"
+            : "bg-[#5682ad]/30 border-white/14 backdrop-blur-md"
       }`}
     >
       <div className="mx-auto flex h-[70px] max-w-[1380px] items-center justify-between px-5 sm:px-8 lg:px-12">
@@ -149,12 +167,20 @@ export function Navbar() {
           aria-label="Suhaas Dental Care Home"
         >
           <span className="relative flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center">
-            <span className="absolute inset-0 rounded-full bg-cyan-200/20 blur-md opacity-70 transition-opacity duration-300 group-hover:opacity-100" />
+            <span
+              className={`absolute inset-0 rounded-full blur-md transition-opacity duration-300 group-hover:opacity-100 ${
+                overToothStudy
+                  ? "bg-cyan-600/15 opacity-70"
+                  : "bg-cyan-200/20 opacity-70"
+              }`}
+            />
             <svg
               viewBox="0 0 36 36"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
-              className="relative h-7 w-7 sm:h-8 sm:w-8 text-white transition-transform duration-300 group-hover:scale-105"
+              className={`relative h-7 w-7 sm:h-8 sm:w-8 transition-all duration-500 group-hover:scale-105 ${
+                overToothStudy ? "text-[#0b223b]" : "text-white"
+              }`}
               aria-hidden="true"
             >
               <path
@@ -173,7 +199,11 @@ export function Navbar() {
               />
             </svg>
           </span>
-          <span className="text-[15.5px] sm:text-[17px] font-medium tracking-[-0.015em] text-white whitespace-nowrap">
+          <span
+            className={`text-[15.5px] sm:text-[17px] font-medium tracking-[-0.015em] whitespace-nowrap transition-colors duration-500 ${
+              overToothStudy ? "text-[#0b223b]" : "text-white"
+            }`}
+          >
             Suhaas Dental Care
           </span>
         </Link>
@@ -201,13 +231,23 @@ export function Navbar() {
                     : (e) => handleSectionClick(e, item.id)
                 }
                 aria-current={ariaCurrent}
-                className={`group relative py-1.5 text-[13.5px] font-medium tracking-[0.01em] transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/70 rounded ${
-                  isActive ? "text-white" : "text-white/78 hover:text-white"
+                className={`group relative py-1.5 text-[13.5px] font-medium tracking-[0.01em] transition-colors duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/70 rounded ${
+                  overToothStudy
+                    ? isActive
+                      ? "text-[#0b223b]"
+                      : "text-[#163a5c]/78 hover:text-[#0b223b]"
+                    : isActive
+                      ? "text-white"
+                      : "text-white/78 hover:text-white"
                 }`}
               >
                 {item.label}
                 <span
-                  className={`pointer-events-none absolute inset-x-0 -bottom-0.5 h-[1.5px] rounded-full bg-gradient-to-r from-cyan-200/40 via-white to-cyan-200/40 transition-all duration-300 ${
+                  className={`pointer-events-none absolute inset-x-0 -bottom-0.5 h-[1.5px] rounded-full transition-all duration-300 ${
+                    overToothStudy
+                      ? "bg-gradient-to-r from-[#0891b2]/50 via-[#0b223b] to-[#0891b2]/50"
+                      : "bg-gradient-to-r from-cyan-200/40 via-white to-cyan-200/40"
+                  } ${
                     isActive
                       ? "opacity-95 scale-x-100"
                       : "opacity-0 scale-x-0 group-hover:opacity-75 group-hover:scale-x-100"
@@ -223,7 +263,11 @@ export function Navbar() {
           <Link
             href="/book-appointment"
             onClick={() => setMobileOpen(false)}
-            className="hidden sm:inline-flex items-center justify-center rounded-full bg-[#163a59]/88 px-5 py-2.5 text-[13px] font-medium tracking-[0.01em] text-white border border-white/16 shadow-[0_6px_22px_rgba(11,36,64,0.22),inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-300 hover:bg-[#1b466b] hover:border-cyan-200/40 hover:-translate-y-0.5 hover:shadow-[0_10px_28px_rgba(34,211,238,0.22)] active:translate-y-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/80"
+            className={`hidden sm:inline-flex items-center justify-center rounded-full px-5 py-2.5 text-[13px] font-medium tracking-[0.01em] text-white transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/80 ${
+              overToothStudy
+                ? "bg-[#103354] border border-[#0c2745]/20 shadow-[0_6px_20px_rgba(12,35,60,0.16)] hover:bg-[#16426c] hover:shadow-[0_10px_24px_rgba(8,145,178,0.22)]"
+                : "bg-[#163a59]/88 border border-white/16 shadow-[0_6px_22px_rgba(11,36,64,0.22),inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-[#1b466b] hover:border-cyan-200/40 hover:shadow-[0_10px_28px_rgba(34,211,238,0.22)]"
+            }`}
           >
             Book Visit
           </Link>
@@ -234,7 +278,11 @@ export function Navbar() {
             aria-expanded={mobileOpen}
             aria-controls="mobile-navigation"
             aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
-            className="inline-flex lg:hidden h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-md transition-colors hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/80"
+            className={`inline-flex lg:hidden h-10 w-10 cursor-pointer items-center justify-center rounded-full border backdrop-blur-md transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/80 ${
+              overToothStudy
+                ? "border-[#0c2745]/18 bg-[#0c2745]/8 text-[#0b223b] hover:bg-[#0c2745]/14"
+                : "border-white/20 bg-white/10 text-white hover:bg-white/20"
+            }`}
           >
             <svg
               viewBox="0 0 24 24"
