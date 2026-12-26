@@ -5,6 +5,7 @@ import { AboutUsContent } from "@/components/AboutUsContent";
 import { ToothRotationSection } from "@/components/ToothRotationSection";
 import { ServicesContent } from "@/components/ServicesContent";
 import { ResultsContent } from "@/components/ResultsContent";
+import { BookAppointmentContent } from "@/components/BookAppointmentContent";
 import { ContactContent } from "@/components/ContactContent";
 
 export default function Home() {
@@ -18,6 +19,7 @@ export default function Home() {
         <ToothRotationSection />
         <ServicesContent />
         <ResultsContent />
+        <BookAppointmentContent embedded />
         <ContactContent />
       </main>
     </div>

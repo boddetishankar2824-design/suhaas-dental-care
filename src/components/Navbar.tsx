@@ -3,26 +3,136 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Show, SignOutButton } from "@clerk/nextjs";
 import gsap from "gsap";
+import { isClerkClientConfigured } from "@/lib/clerk-config";
 import { scrollToSection } from "./SmoothScroll";
 
 const NAV_LINKS = [
-  { label: "Home", href: "#home", id: "home", isRoute: false },
-  { label: "About", href: "#about", id: "about", isRoute: false },
-  { label: "Services", href: "#services", id: "services", isRoute: false },
-  { label: "Results", href: "#results", id: "results", isRoute: false },
-  { label: "Appointment", href: "/book-appointment", id: "appointment", isRoute: true },
-  { label: "Contact", href: "#contact", id: "contact", isRoute: false },
+  { label: "Home", href: "#home", id: "home" },
+  { label: "About", href: "#about", id: "about" },
+  { label: "Services", href: "#services", id: "services" },
+  { label: "Results", href: "#results", id: "results" },
+  { label: "Contact", href: "#contact", id: "contact" },
 ] as const;
+
+interface NavbarAuthActionsProps {
+  variant: "desktop" | "mobile";
+  overToothStudy: boolean;
+  onNavigate: () => void;
+}
+
+function NavbarAuthActions({
+  variant,
+  overToothStudy,
+  onNavigate,
+}: NavbarAuthActionsProps) {
+  const clerkEnabled = isClerkClientConfigured();
+
+  const outlineDesktopClass = overToothStudy
+    ? "hidden sm:inline-flex items-center justify-center rounded-full border border-[#0c2745]/24 bg-white/65 px-4 py-2 text-[12.5px] font-medium tracking-[0.01em] text-[#0b223b] whitespace-nowrap transition-all duration-300 hover:-translate-y-0.5 hover:border-[#0891b2]/55 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70"
+    : "hidden sm:inline-flex items-center justify-center rounded-full border border-white/28 bg-white/8 px-4 py-2 text-[12.5px] font-medium tracking-[0.01em] text-white whitespace-nowrap transition-all duration-300 hover:-translate-y-0.5 hover:border-cyan-200/60 hover:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/80";
+
+  const filledDesktopClass = overToothStudy
+    ? "hidden sm:inline-flex items-center justify-center rounded-full bg-gradient-to-r from-[#0d5a8a] to-[#0891b2] px-4 py-2 text-[12.5px] font-semibold tracking-[0.01em] text-white whitespace-nowrap shadow-[0_6px_18px_rgba(8,145,178,0.24)] transition-all duration-300 hover:-translate-y-0.5 hover:from-[#0e6b9b] hover:to-[#0ea5e9] focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70"
+    : "hidden sm:inline-flex items-center justify-center rounded-full bg-gradient-to-r from-[#0284c7] via-[#0ea5e9] to-[#06b6d4] px-4 py-2 text-[12.5px] font-semibold tracking-[0.01em] text-white whitespace-nowrap shadow-[0_6px_20px_rgba(6,182,212,0.28)] transition-all duration-300 hover:-translate-y-0.5 hover:brightness-110 hover:shadow-[0_10px_24px_rgba(34,211,238,0.34)] focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/80";
+
+  const dashboardDesktopClass = overToothStudy
+    ? "hidden sm:inline-flex items-center justify-center rounded-full border border-[#0891b2]/38 bg-sky-50 px-4 py-2 text-[12.5px] font-semibold tracking-[0.01em] text-[#0c5d87] whitespace-nowrap transition-all duration-300 hover:-translate-y-0.5 hover:bg-sky-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70"
+    : "hidden sm:inline-flex items-center justify-center rounded-full border border-cyan-300/45 bg-cyan-400/14 px-4 py-2 text-[12.5px] font-semibold tracking-[0.01em] text-white whitespace-nowrap transition-all duration-300 hover:-translate-y-0.5 hover:border-cyan-200 hover:bg-cyan-400/22 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/80";
+
+  const signedOutContent =
+    variant === "desktop" ? (
+      <>
+        <Link href="/login" onClick={onNavigate} className={outlineDesktopClass}>
+          Sign In
+        </Link>
+        <Link href="/signup" onClick={onNavigate} className={filledDesktopClass}>
+          Sign Up
+        </Link>
+      </>
+    ) : (
+      <div className="grid grid-cols-2 gap-2.5">
+        <Link
+          href="/login"
+          onClick={onNavigate}
+          className="flex min-h-[44px] items-center justify-center rounded-full border border-white/28 bg-white/8 px-4 py-2.5 text-[13.5px] font-semibold text-white transition-colors hover:bg-white/15"
+        >
+          Sign In
+        </Link>
+        <Link
+          href="/signup"
+          onClick={onNavigate}
+          className="flex min-h-[44px] items-center justify-center rounded-full bg-gradient-to-r from-[#0284c7] via-[#0ea5e9] to-[#06b6d4] px-4 py-2.5 text-[13.5px] font-semibold text-white shadow-[0_6px_18px_rgba(6,182,212,0.28)] transition-all hover:brightness-110"
+        >
+          Sign Up
+        </Link>
+      </div>
+    );
+
+  const signedInContent =
+    variant === "desktop" ? (
+      <>
+        <Link
+          href="/dashboard"
+          onClick={onNavigate}
+          className={dashboardDesktopClass}
+        >
+          Dashboard
+        </Link>
+        <SignOutButton redirectUrl="/">
+          <button
+            type="button"
+            onClick={onNavigate}
+            className={`${outlineDesktopClass} cursor-pointer`}
+          >
+            Sign Out
+          </button>
+        </SignOutButton>
+      </>
+    ) : (
+      <div className="grid grid-cols-2 gap-2.5">
+        <Link
+          href="/dashboard"
+          onClick={onNavigate}
+          className="flex min-h-[44px] items-center justify-center rounded-full border border-cyan-300/45 bg-cyan-400/15 px-4 py-2.5 text-[13.5px] font-semibold text-white transition-colors hover:bg-cyan-400/24"
+        >
+          Dashboard
+        </Link>
+        <SignOutButton redirectUrl="/">
+          <button
+            type="button"
+            onClick={onNavigate}
+            className="flex min-h-[44px] w-full cursor-pointer items-center justify-center rounded-full border border-white/28 bg-white/8 px-4 py-2.5 text-[13.5px] font-semibold text-white transition-colors hover:bg-white/15"
+          >
+            Sign Out
+          </button>
+        </SignOutButton>
+      </div>
+    );
+
+  if (!clerkEnabled) {
+    return signedOutContent;
+  }
+
+  return (
+    <>
+      <Show when="signed-out">{signedOutContent}</Show>
+      <Show when="signed-in">{signedInContent}</Show>
+    </>
+  );
+}
 
 export function Navbar() {
   const pathname = usePathname();
   const isHomePage = pathname === "/";
-  const isAppointmentPage = pathname === "/book-appointment";
+  const isLightBackdropRoute =
+    pathname === "/signup" ||
+    pathname === "/login" ||
+    pathname === "/dashboard" ||
+    pathname === "/sso-callback";
   const headerRef = useRef<HTMLElement>(null);
-  const [activeId, setActiveId] = useState<string>(
-    isAppointmentPage ? "appointment" : "home"
-  );
+  const [activeId, setActiveId] = useState<string>(isHomePage ? "home" : "");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [overToothStudy, setOverToothStudy] = useState(false);
@@ -62,7 +172,7 @@ export function Navbar() {
 
       if (!isHomePage) {
         setOverToothStudy(false);
-        setActiveId(isAppointmentPage ? "appointment" : "");
+        setActiveId("");
         return;
       }
 
@@ -84,7 +194,6 @@ export function Navbar() {
       const checkLine = 140;
       let current = "home";
       for (const item of NAV_LINKS) {
-        if (item.isRoute) continue;
         const section = document.getElementById(item.id);
         if (!section) continue;
         const rect = section.getBoundingClientRect();
@@ -118,7 +227,7 @@ export function Navbar() {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
     };
-  }, [isHomePage, isAppointmentPage]);
+  }, [isHomePage]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -141,7 +250,6 @@ export function Navbar() {
   };
 
   const resolveHref = (item: (typeof NAV_LINKS)[number]) => {
-    if (item.isRoute) return item.href;
     if (isHomePage) return item.href;
     return item.id === "home" ? "/" : `/#${item.id}`;
   };
@@ -152,8 +260,8 @@ export function Navbar() {
       className={`sticky top-0 z-50 w-full transition-colors duration-500 border-b ${
         overToothStudy
           ? "bg-[#eaeef2]/82 border-[#0c2745]/10 shadow-[0_6px_24px_rgba(11,36,64,0.08)] backdrop-blur-xl"
-          : scrolled
-            ? "bg-[#1a436e]/82 border-white/20 shadow-[0_8px_30px_rgba(11,36,64,0.22)] backdrop-blur-xl"
+          : scrolled || isLightBackdropRoute
+            ? "bg-[#1a436e]/94 border-white/20 shadow-[0_8px_30px_rgba(11,36,64,0.22)] backdrop-blur-xl"
             : "bg-[#5682ad]/30 border-white/14 backdrop-blur-md"
       }`}
     >
@@ -211,26 +319,18 @@ export function Navbar() {
         {/* Center: Navigation */}
         <nav
           aria-label="Primary Navigation"
-          className="hidden lg:flex items-center gap-6 xl:gap-8"
+          className="hidden lg:flex items-center gap-4 xl:gap-7"
         >
           {NAV_LINKS.map((item) => {
             const isActive = activeId === item.id;
-            const ariaCurrent = isActive
-              ? item.isRoute
-                ? "page"
-                : "location"
-              : undefined;
             return (
               <Link
                 data-nav-animate
                 key={item.id}
                 href={resolveHref(item)}
-                onClick={
-                  item.isRoute
-                    ? () => setMobileOpen(false)
-                    : (e) => handleSectionClick(e, item.id)
-                }
-                aria-current={ariaCurrent}
+                scroll={isHomePage || item.id === "home"}
+                onClick={(e) => handleSectionClick(e, item.id)}
+                aria-current={isActive ? "location" : undefined}
                 className={`group relative py-1.5 text-[13.5px] font-medium tracking-[0.01em] transition-colors duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/70 rounded ${
                   overToothStudy
                     ? isActive
@@ -258,19 +358,13 @@ export function Navbar() {
           })}
         </nav>
 
-        {/* Right: Primary CTA + Mobile Toggle */}
-        <div data-nav-animate className="flex items-center gap-3">
-          <Link
-            href="/book-appointment"
-            onClick={() => setMobileOpen(false)}
-            className={`hidden sm:inline-flex items-center justify-center rounded-full px-5 py-2.5 text-[13px] font-medium tracking-[0.01em] text-white transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/80 ${
-              overToothStudy
-                ? "bg-[#103354] border border-[#0c2745]/20 shadow-[0_6px_20px_rgba(12,35,60,0.16)] hover:bg-[#16426c] hover:shadow-[0_10px_24px_rgba(8,145,178,0.22)]"
-                : "bg-[#163a59]/88 border border-white/16 shadow-[0_6px_22px_rgba(11,36,64,0.22),inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-[#1b466b] hover:border-cyan-200/40 hover:shadow-[0_10px_28px_rgba(34,211,238,0.22)]"
-            }`}
-          >
-            Book Visit
-          </Link>
+        {/* Right: Auth Actions + Mobile Toggle */}
+        <div data-nav-animate className="flex items-center gap-2 sm:gap-2.5">
+          <NavbarAuthActions
+            variant="desktop"
+            overToothStudy={overToothStudy}
+            onNavigate={() => setMobileOpen(false)}
+          />
 
           <button
             type="button"
@@ -313,29 +407,21 @@ export function Navbar() {
       {/* Responsive Mobile Navigation Drawer */}
       <div
         id="mobile-navigation"
-        className={`lg:hidden overflow-hidden transition-all duration-300 ease-out ${
-          mobileOpen ? "max-h-[460px] opacity-100" : "max-h-0 opacity-0 pointer-events-none"
+        className={`lg:hidden absolute inset-x-0 top-full overflow-hidden transition-all duration-300 ease-out ${
+          mobileOpen ? "max-h-[580px] opacity-100" : "max-h-0 opacity-0 pointer-events-none"
         }`}
       >
         <div className="border-t border-white/15 bg-[#1b4670]/94 backdrop-blur-xl px-5 pb-6 pt-4">
           <nav aria-label="Mobile Navigation" className="flex flex-col gap-1">
             {NAV_LINKS.map((item) => {
               const isActive = activeId === item.id;
-              const ariaCurrent = isActive
-                ? item.isRoute
-                  ? "page"
-                  : "location"
-                : undefined;
               return (
                 <Link
                   key={item.id}
                   href={resolveHref(item)}
-                  onClick={
-                    item.isRoute
-                      ? () => setMobileOpen(false)
-                      : (e) => handleSectionClick(e, item.id)
-                  }
-                  aria-current={ariaCurrent}
+                  scroll={isHomePage || item.id === "home"}
+                  onClick={(e) => handleSectionClick(e, item.id)}
+                  aria-current={isActive ? "location" : undefined}
                   className={`flex items-center justify-between rounded-xl px-4 py-3 text-[15px] font-medium transition-colors ${
                     isActive
                       ? "bg-white/16 text-white"
@@ -351,14 +437,12 @@ export function Navbar() {
             })}
           </nav>
 
-          <div className="mt-4 pt-4 border-t border-white/12">
-            <Link
-              href="/book-appointment"
-              onClick={() => setMobileOpen(false)}
-              className="flex w-full items-center justify-center rounded-full bg-white px-5 py-3 text-sm font-semibold text-[#103354] shadow-[0_8px_24px_rgba(6,22,40,0.28)] transition-colors hover:bg-cyan-50"
-            >
-              Book Visit
-            </Link>
+          <div className="mt-4 pt-4 border-t border-white/12 flex flex-col gap-2.5">
+            <NavbarAuthActions
+              variant="mobile"
+              overToothStudy={false}
+              onNavigate={() => setMobileOpen(false)}
+            />
           </div>
         </div>
       </div>

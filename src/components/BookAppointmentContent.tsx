@@ -68,7 +68,11 @@ type AvailabilityStatus = "idle" | "loading" | "ready" | "error";
 const BOOKED_SLOT_MESSAGE =
   "This slot is already booked. Please select another time.";
 
-export function BookAppointmentContent() {
+export function BookAppointmentContent({
+  embedded = false,
+}: {
+  embedded?: boolean;
+}) {
   const rootRef = useRef<HTMLElement>(null);
   const stepPanelRef = useRef<HTMLDivElement>(null);
 
@@ -192,10 +196,32 @@ export function BookAppointmentContent() {
             );
         };
 
-        playEntrance();
-        cleanups.push(
-          registerSafeReveal(root, "[data-form-field]", { y: 12 }, 0.06)
-        );
+        if (embedded) {
+          cleanups.push(
+            registerSafeReveal(root, "[data-book-eyebrow]", { y: 12 }, 0.04),
+            registerSafeReveal(root, "[data-book-headline]", { y: 20 }, 0.07),
+            registerSafeReveal(root, "[data-book-sub]", { y: 14 }, 0.05),
+            registerSafeReveal(
+              root,
+              "[data-book-doctor-card]",
+              { y: 18, scale: 0.96 },
+              0.06
+            ),
+            registerSafeReveal(root, "[data-booking-card]", { y: 20 }, 0.08),
+            registerSafeReveal(
+              root,
+              "[data-step-pill]",
+              { y: 8, scale: 0.94 },
+              0.04
+            ),
+            registerSafeReveal(root, "[data-form-field]", { y: 12 }, 0.06)
+          );
+        } else {
+          playEntrance();
+          cleanups.push(
+            registerSafeReveal(root, "[data-form-field]", { y: 12 }, 0.06)
+          );
+        }
 
         gsap.to("[data-book-float]", {
           y: -9,
@@ -216,7 +242,7 @@ export function BookAppointmentContent() {
         });
 
         const onPreloaderExit = () => {
-          if (window.scrollY < 140) {
+          if (!embedded && window.scrollY < 140) {
             playEntrance();
           }
         };
@@ -234,7 +260,7 @@ export function BookAppointmentContent() {
     });
 
     return () => mm.revert();
-  }, []);
+  }, [embedded]);
 
   useEffect(() => {
     const panel = stepPanelRef.current;
@@ -576,12 +602,18 @@ export function BookAppointmentContent() {
     setErrors({});
   };
 
+  const HeadingTag = embedded ? "h2" : "h1";
+
   return (
     <section
       id="appointment"
       ref={rootRef}
       aria-label="Book Appointment"
-      className="relative w-full min-h-[calc(100svh-70px)] overflow-hidden bg-gradient-to-b from-[#1e466f] via-[#1b3f65] to-[#112e4b] py-10 sm:py-14 lg:py-16"
+      className={
+        embedded
+          ? "relative w-full scroll-mt-[70px] overflow-x-clip bg-gradient-to-b from-[#204872] via-[#1b4168] to-[#204872] py-16 sm:py-20 lg:py-24"
+          : "relative w-full min-h-[calc(100svh-70px)] overflow-hidden bg-gradient-to-b from-[#1e466f] via-[#1b3f65] to-[#112e4b] py-10 sm:py-14 lg:py-16"
+      }
     >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
         <DentalGridLayer />
@@ -590,27 +622,29 @@ export function BookAppointmentContent() {
       </div>
 
       <div className="relative z-10 mx-auto max-w-[1380px] px-5 sm:px-8 lg:px-12">
-        <div data-book-back className="mb-6 sm:mb-8 flex justify-center lg:justify-start">
-          <Link
-            href="/"
-            className="group inline-flex items-center gap-2 rounded-full border border-white/22 bg-white/10 px-4 py-2 text-[13px] font-medium text-white/90 backdrop-blur-md transition-all duration-200 hover:border-cyan-200/50 hover:bg-white/16 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/80"
-          >
-            <svg
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-x-0.5"
-              aria-hidden="true"
+        {!embedded && (
+          <div data-book-back className="mb-6 sm:mb-8 flex justify-center lg:justify-start">
+            <Link
+              href="/"
+              className="group inline-flex items-center gap-2 rounded-full border border-white/22 bg-white/10 px-4 py-2 text-[13px] font-medium text-white/90 backdrop-blur-md transition-all duration-200 hover:border-cyan-200/50 hover:bg-white/16 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/80"
             >
-              <path d="M12.5 8h-9" />
-              <path d="M7.5 3.5 3 8l4.5 4.5" />
-            </svg>
-            <span>Back to Home</span>
-          </Link>
-        </div>
+              <svg
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-x-0.5"
+                aria-hidden="true"
+              >
+                <path d="M12.5 8h-9" />
+                <path d="M7.5 3.5 3 8l4.5 4.5" />
+              </svg>
+              <span>Back to Home</span>
+            </Link>
+          </div>
+        )}
 
         {/* Section Header + Dental Visual */}
         <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
@@ -625,14 +659,14 @@ export function BookAppointmentContent() {
               </span>
             </div>
 
-            <h1 className="mt-4 text-[32px] sm:text-[44px] lg:text-[50px] font-semibold tracking-[-0.025em] leading-[1.09] text-white drop-shadow-[0_4px_24px_rgba(8,24,44,0.28)]">
+            <HeadingTag className="mt-4 text-[32px] sm:text-[44px] lg:text-[50px] font-semibold tracking-[-0.025em] leading-[1.09] text-white drop-shadow-[0_4px_24px_rgba(8,24,44,0.28)]">
               <span data-book-headline className="block">
                 Your journey to a
               </span>{" "}
               <span data-book-headline className="block">
                 healthier smile starts here.
               </span>
-            </h1>
+            </HeadingTag>
 
             <p
               data-book-sub
