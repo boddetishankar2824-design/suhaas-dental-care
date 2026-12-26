@@ -2,7 +2,6 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useSignIn } from "@clerk/nextjs";
 import { GoogleOAuthButton } from "@/components/GoogleOAuthButton";
 import { CLINIC_INFO } from "@/data/contact";
@@ -188,7 +187,6 @@ function LoginLayoutCard({
 }
 
 function ClerkLoginFlow() {
-  const router = useRouter();
   const { signIn, errors, fetchStatus } = useSignIn();
   const signInRef = useRef(signIn);
   const finalizingRef = useRef(false);
@@ -232,11 +230,7 @@ function ClerkLoginFlow() {
         navigate: ({ session, decorateUrl }) => {
           if (session?.currentTask) return;
           const destination = decorateUrl("/dashboard");
-          if (destination.startsWith("http")) {
-            window.location.href = destination;
-          } else {
-            router.push(destination);
-          }
+          window.location.assign(destination);
         },
       });
       if (finalizeError) {
@@ -257,7 +251,6 @@ function ClerkLoginFlow() {
     if (signIn?.status === "complete" && !finalizingRef.current) {
       void finalizeSignIn();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signIn?.status]);
 
   const handleSubmit = async (e: React.FormEvent) => {

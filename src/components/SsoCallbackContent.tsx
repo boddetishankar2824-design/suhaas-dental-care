@@ -93,11 +93,7 @@ function ClerkCallbackHandler() {
       navigateToApp={({ session, decorateUrl }) => {
         if (session?.currentTask) return;
         const destination = decorateUrl("/dashboard");
-        if (destination.startsWith("http")) {
-          window.location.href = destination;
-        } else {
-          router.replace(destination);
-        }
+        window.location.assign(destination);
       }}
       navigateToSignIn={() => {
         router.replace(

@@ -2,7 +2,6 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useSignUp } from "@clerk/nextjs";
 import { GoogleOAuthButton } from "@/components/GoogleOAuthButton";
 import { CLINIC_INFO } from "@/data/contact";
@@ -725,7 +724,6 @@ function SignupLayoutCard({
 }
 
 function ClerkSignupFlow() {
-  const router = useRouter();
   const { signUp, errors, fetchStatus } = useSignUp();
   const signUpRef = useRef(signUp);
   const finalizingRef = useRef(false);
@@ -799,11 +797,7 @@ function ClerkSignupFlow() {
         navigate: ({ session, decorateUrl }) => {
           if (session?.currentTask) return;
           const destination = decorateUrl("/dashboard");
-          if (destination.startsWith("http")) {
-            window.location.href = destination;
-          } else {
-            router.push(destination);
-          }
+          window.location.assign(destination);
         },
       });
       if (finalizeError) {
