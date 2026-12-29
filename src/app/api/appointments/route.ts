@@ -8,6 +8,7 @@ import {
   normalizeEmail,
   parseValidIsoDate,
 } from "@/lib/appointment-validation";
+import { claimAndSendAppointmentNotification } from "@/lib/email/appointment-notifications";
 import {
   getSupabaseAdminClient,
   getSupabaseAdminConfigStatus,
@@ -483,6 +484,20 @@ export async function POST(request: NextRequest) {
           },
           { status: 503 }
         );
+      }
+
+      // 12. Send "Booking Received" email after DB insert succeeds.
+      // Email errors must never roll back or fail a saved appointment booking.
+      if (cleanEmail) {
+        try {
+          await claimAndSendAppointmentNotification(adminClient, {
+            appointmentId: created.id,
+            kind: "booking_received",
+            expectedStatuses: ["pending"],
+          });
+        } catch {
+          // Intentionally isolated so booking succeeds even if email delivery fails.
+        }
       }
 
       return NextResponse.json(

@@ -112,16 +112,48 @@ export const DOCTOR_PROFILE = {
   ],
 } as const;
 
+export interface DashboardAppointmentItem {
+  id: string;
+  reference: string;
+  fullName: string;
+  phone: string;
+  email: string;
+  treatment: string;
+  preferredDate: string;
+  preferredTime: string;
+  notes: string | null;
+  doctorName: string;
+  status: string;
+  createdAt: string;
+  isUpcoming: boolean;
+}
+
+export interface DashboardPatientProfile {
+  fullName: string;
+  initials: string;
+  verifiedEmail: string;
+  phone: string | null;
+  avatarUrl: string | null;
+  memberSince: string | null;
+}
+
+export interface DashboardAppointmentStats {
+  total: number;
+  upcoming: number;
+  pending: number;
+}
+
 export function formatIsoDateReadable(isoDate: string): string {
   const [y, m, d] = isoDate.split("-").map(Number);
   if (!y || !m || !d) return isoDate;
-  const dateObj = new Date(y, m - 1, d);
-  return dateObj.toLocaleDateString("en-US", {
+  const dateObj = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
     weekday: "long",
     month: "long",
     day: "numeric",
     year: "numeric",
-  });
+  }).format(dateObj);
 }
 
 export function buildAppointmentWhatsAppUrl(details: {
