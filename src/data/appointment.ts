@@ -91,11 +91,12 @@ export const CLINIC_TIME_SESSIONS: ClinicSessionGroup[] = [
 ];
 
 export const BOOKING_STEPS = [
-  { number: 1, label: "Details" },
-  { number: 2, label: "Treatment" },
-  { number: 3, label: "Date" },
-  { number: 4, label: "Time" },
-  { number: 5, label: "Confirm" },
+  { number: 1, label: "Email" },
+  { number: 2, label: "Details" },
+  { number: 3, label: "Treatment" },
+  { number: 4, label: "Date" },
+  { number: 5, label: "Time" },
+  { number: 6, label: "Confirm" },
 ] as const;
 
 export const DOCTOR_PROFILE = {

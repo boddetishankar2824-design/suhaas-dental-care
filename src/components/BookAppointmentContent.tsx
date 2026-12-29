@@ -58,10 +58,18 @@ interface SubmittedBookingSummary {
 }
 
 interface SubmitAlert {
-  kind: "duplicate" | "error";
+  kind: "duplicate" | "duplicate-email" | "error";
   title?: string;
   message: string;
+  loginEmail?: string;
 }
+
+type EmailCheckState =
+  | { status: "idle" }
+  | { status: "checking" }
+  | { status: "clear"; verifiedEmail: string }
+  | { status: "active-exists"; email: string }
+  | { status: "error"; message: string };
 
 type AvailabilityStatus = "idle" | "loading" | "ready" | "error";
 
@@ -90,6 +98,9 @@ export function BookAppointmentContent({
   const [website, setWebsite] = useState<string>("");
   const [errors, setErrors] = useState<StepErrors>({});
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [emailCheckState, setEmailCheckState] = useState<EmailCheckState>({
+    status: "idle",
+  });
   const [submitAlert, setSubmitAlert] = useState<SubmitAlert | null>(null);
   const [availabilityStatus, setAvailabilityStatus] =
     useState<AvailabilityStatus>("idle");
@@ -315,7 +326,7 @@ export function BookAppointmentContent({
   const bookedSlotsSet = useMemo(() => new Set(bookedSlots), [bookedSlots]);
 
   useEffect(() => {
-    if (!selectedDate || submittedBooking !== null || (step !== 3 && step !== 4)) {
+    if (!selectedDate || submittedBooking !== null || (step !== 4 && step !== 5)) {
       return;
     }
 
@@ -393,6 +404,12 @@ export function BookAppointmentContent({
     const nextErrors: StepErrors = {};
 
     if (targetStep === 1) {
+      const trimmedEmail = patient.email.trim();
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!trimmedEmail || trimmedEmail.length > 160 || !emailRegex.test(trimmedEmail)) {
+        nextErrors.email = "Please enter a valid email address to continue.";
+      }
+    } else if (targetStep === 2) {
       if (patient.fullName.trim().length < 2) {
         nextErrors.fullName = "Please enter your full name (at least 2 characters).";
       }
@@ -400,17 +417,11 @@ export function BookAppointmentContent({
       if (digits.length < 10 || digits.length > 13) {
         nextErrors.phone = "Please enter a valid 10-digit phone number.";
       }
-      if (patient.email.trim().length > 0) {
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(patient.email.trim())) {
-          nextErrors.email = "Please enter a valid email address or leave it blank.";
-        }
-      }
-    } else if (targetStep === 2) {
+    } else if (targetStep === 3) {
       if (!selectedTreatment) {
         nextErrors.treatment = "Please choose a treatment to continue.";
       }
-    } else if (targetStep === 3) {
+    } else if (targetStep === 4) {
       if (!selectedDate) {
         nextErrors.date = "Please choose an available date (Monday – Saturday).";
       } else {
@@ -419,7 +430,7 @@ export function BookAppointmentContent({
           nextErrors.date = "Suhaas Dental Care is closed on Sundays.";
         }
       }
-    } else if (targetStep === 4) {
+    } else if (targetStep === 5) {
       if (availabilityStatus !== "ready") {
         nextErrors.time =
           "Please wait until slot availability loads before continuing.";
@@ -432,9 +443,70 @@ export function BookAppointmentContent({
     return Object.keys(nextErrors).length === 0;
   };
 
+  const handleVerifyEmailContinue = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (emailCheckState.status === "checking") return;
+    if (!validateStep(1)) return;
+
+    const normalizedEmail = patient.email.trim().toLowerCase();
+    setEmailCheckState({ status: "checking" });
+    setErrors((er) => ({ ...er, email: undefined }));
+
+    try {
+      const response = await fetch("/api/appointments/check-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ email: normalizedEmail }),
+      });
+
+      const data = (await response.json().catch(() => null)) as {
+        success?: boolean;
+        hasActiveAppointment?: boolean;
+        error?: string;
+      } | null;
+
+      if (!response.ok || !data?.success || typeof data.hasActiveAppointment !== "boolean") {
+        setMaxReachedStep(1);
+        setEmailCheckState({
+          status: "error",
+          message:
+            data?.error ||
+            "Unable to verify your email right now. Please try again.",
+        });
+        return;
+      }
+
+      if (data.hasActiveAppointment) {
+        setMaxReachedStep(1);
+        setEmailCheckState({
+          status: "active-exists",
+          email: normalizedEmail,
+        });
+        return;
+      }
+
+      setPatient((p) => ({ ...p, email: normalizedEmail }));
+      setEmailCheckState({ status: "clear", verifiedEmail: normalizedEmail });
+      setStep(2);
+      setMaxReachedStep((prev) => Math.max(prev, 2));
+    } catch {
+      setMaxReachedStep(1);
+      setEmailCheckState({
+        status: "error",
+        message:
+          "Network error while verifying your email. Please check your connection and retry.",
+      });
+    }
+  };
+
   const handleNext = () => {
+    if (step === 1) {
+      void handleVerifyEmailContinue();
+      return;
+    }
     if (!validateStep(step)) return;
-    const next = Math.min(5, step + 1);
+    const next = Math.min(6, step + 1);
     setStep(next);
     setMaxReachedStep((prev) => Math.max(prev, next));
   };
@@ -447,6 +519,13 @@ export function BookAppointmentContent({
 
   const handleJumpStep = (stepNumber: number) => {
     if (isSubmitted || stepNumber > maxReachedStep) return;
+    if (
+      stepNumber > 1 &&
+      (emailCheckState.status !== "clear" ||
+        emailCheckState.verifiedEmail !== patient.email.trim().toLowerCase())
+    ) {
+      return;
+    }
     setErrors({});
     setSubmitAlert(null);
     setStep(stepNumber);
@@ -465,7 +544,14 @@ export function BookAppointmentContent({
     e.preventDefault();
     if (isSubmitting) return;
 
-    if (!validateStep(1) || !validateStep(2) || !validateStep(3) || !validateStep(4)) {
+    if (
+      emailCheckState.status !== "clear" ||
+      !validateStep(1) ||
+      !validateStep(2) ||
+      !validateStep(3) ||
+      !validateStep(4) ||
+      !validateStep(5)
+    ) {
       return;
     }
 
@@ -475,7 +561,7 @@ export function BookAppointmentContent({
     const payloadSnapshot = {
       fullName: patient.fullName.trim(),
       phone: patient.phone.trim(),
-      email: patient.email.trim(),
+      email: patient.email.trim().toLowerCase(),
       treatment: selectedTreatment,
       preferredDate: selectedDate,
       preferredTime: selectedTime,
@@ -505,6 +591,7 @@ export function BookAppointmentContent({
       const data = (await response.json().catch(() => null)) as {
         code?: string;
         message?: string;
+        detail?: string;
         error?: string;
         booking?: {
           id: string;
@@ -516,6 +603,20 @@ export function BookAppointmentContent({
       } | null;
 
       if (!response.ok || !data?.booking?.id) {
+        if (
+          response.status === 409 &&
+          data?.code === "DUPLICATE_EMAIL_APPOINTMENT"
+        ) {
+          setSubmitAlert({
+            kind: "duplicate-email",
+            title: "You have already booked an appointment!",
+            message:
+              "Please sign in to access your existing appointment and continue with the next steps.",
+            loginEmail: payloadSnapshot.email,
+          });
+          return;
+        }
+
         if (response.status === 409 && data?.code === "DUPLICATE_APPOINTMENT") {
           setSubmitAlert({
             kind: "duplicate",
@@ -564,6 +665,7 @@ export function BookAppointmentContent({
 
       setStep(1);
       setMaxReachedStep(1);
+      setEmailCheckState({ status: "idle" });
       setPatient({ fullName: "", phone: "", email: "" });
       setSelectedTreatment("");
       setSelectedDate("");
@@ -590,6 +692,7 @@ export function BookAppointmentContent({
     setSubmitAlert(null);
     setStep(1);
     setMaxReachedStep(1);
+    setEmailCheckState({ status: "idle" });
     setPatient({ fullName: "", phone: "", email: "" });
     setSelectedTreatment("");
     setSelectedDate("");
@@ -722,7 +825,7 @@ export function BookAppointmentContent({
             <div className="rounded-[30px] border border-white/24 bg-[#103253]/70 p-5 sm:p-8 lg:p-9 backdrop-blur-xl shadow-[0_28px_68px_rgba(6,22,40,0.36),inset_0_1px_0_rgba(255,255,255,0.18)]">
               {!isSubmitted && (
                 <nav aria-label="Booking progress" className="pb-6 border-b border-white/14">
-                  <ol className="grid grid-cols-5 gap-1.5 sm:gap-2">
+                  <ol className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 sm:gap-2">
                     {BOOKING_STEPS.map((item) => {
                       const isActive = step === item.number;
                       const isCompleted =
@@ -895,15 +998,132 @@ export function BookAppointmentContent({
                     </div>
                   </div>
                 ) : step === 1 ? (
+                  <form onSubmit={(e) => void handleVerifyEmailContinue(e)} noValidate>
+                    <h3 className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.02em] text-white">
+                      Step 1 — Verify Your Email
+                    </h3>
+                    <p className="mt-1.5 text-[14px] text-white/78">
+                      Enter your email address first so we can check for any existing active
+                      appointment with Suhaas Dental Care.
+                    </p>
+
+                    <div className="mt-6">
+                      <div data-form-field data-step-stagger>
+                        <label htmlFor="book-email" className="block text-[13px] font-medium text-white/90">
+                          Email Address <span className="text-cyan-200">*</span>
+                        </label>
+                        <input
+                          id="book-email"
+                          type="email"
+                          autoComplete="email"
+                          disabled={emailCheckState.status === "checking"}
+                          value={patient.email}
+                          onChange={(e) => {
+                            setPatient((p) => ({ ...p, email: e.target.value }));
+                            if (errors.email) setErrors((er) => ({ ...er, email: undefined }));
+                            if (emailCheckState.status !== "idle") {
+                              setEmailCheckState({ status: "idle" });
+                              setMaxReachedStep(1);
+                            }
+                          }}
+                          aria-invalid={Boolean(errors.email)}
+                          placeholder="you@example.com"
+                          className="mt-1.5 w-full rounded-xl border border-white/22 bg-[#0b253f]/60 px-4 py-3 text-[14.5px] text-white placeholder:text-white/45 focus:border-cyan-200/75 focus:outline-none focus:ring-2 focus:ring-cyan-200/35 disabled:opacity-60"
+                        />
+                        {errors.email && (
+                          <p className="mt-1.5 text-[12.5px] text-cyan-200">{errors.email}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    {emailCheckState.status === "active-exists" && (
+                      <div
+                        role="alert"
+                        className="mt-6 rounded-2xl border border-cyan-200/45 bg-[#0e3254]/90 p-5 text-[13.5px] leading-[1.6] text-cyan-50 shadow-[0_14px_34px_rgba(8,29,51,0.32)]"
+                      >
+                        <p className="text-[16px] font-semibold text-white">
+                          You have already booked an appointment!
+                        </p>
+                        <p className="mt-1.5 text-cyan-100/90">
+                          Please sign in to access your existing appointment and continue with the
+                          next steps.
+                        </p>
+                        <div className="mt-4 flex flex-wrap items-center gap-3">
+                          <Link
+                            href={`/login?email=${encodeURIComponent(emailCheckState.email)}`}
+                            className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#38bdf8] via-[#0ea5e9] to-[#06b6d4] px-6 py-2.5 text-[13.5px] font-semibold text-white shadow-[0_8px_24px_rgba(6,182,212,0.35)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"
+                          >
+                            <span>Sign In</span>
+                            <span aria-hidden="true">→</span>
+                          </Link>
+                        </div>
+                      </div>
+                    )}
+
+                    {emailCheckState.status === "error" && (
+                      <div
+                        role="alert"
+                        className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300/45 bg-rose-950/55 px-4 py-3.5 text-[13.5px] text-rose-100"
+                      >
+                        <span>{emailCheckState.message}</span>
+                        <button
+                          type="button"
+                          onClick={() => void handleVerifyEmailContinue()}
+                          className="cursor-pointer rounded-full border border-white/25 bg-white/12 px-4 py-1.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-white/20"
+                        >
+                          Retry
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="mt-8 flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={emailCheckState.status === "checking"}
+                        className="cursor-pointer inline-flex items-center justify-center gap-2 rounded-full bg-white px-7 py-3.5 text-[14px] font-semibold text-[#103354] shadow-[0_12px_30px_rgba(6,22,40,0.3)] transition-all duration-200 hover:bg-cyan-50 hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-75"
+                      >
+                        {emailCheckState.status === "checking" ? (
+                          <>
+                            <span
+                              aria-hidden="true"
+                              className="h-4 w-4 animate-spin rounded-full border-2 border-[#103354]/30 border-t-[#103354]"
+                            />
+                            <span>Checking Email...</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>Continue</span>
+                            <span aria-hidden="true">→</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </form>
+                ) : step === 2 ? (
                   <div>
                     <h3 className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.02em] text-white">
-                      Step 1 — Patient Details
+                      Step 2 — Patient Details
                     </h3>
                     <p className="mt-1.5 text-[14px] text-white/78">
                       Tell us who the visit is for so we can prepare your consultation summary.
                     </p>
 
-                    <div className="mt-6 space-y-4">
+                    <div className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-200/25 bg-[#0b253f]/50 px-4 py-2.5 text-[13px]">
+                      <div className="flex items-center gap-2 text-cyan-100 min-w-0">
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-300 shadow-[0_0_6px_#67e8f9]" />
+                        <span className="text-white/65">Verified email:</span>
+                        <span className="font-medium text-white truncate">{patient.email}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleBack}
+                        className="cursor-pointer text-[12px] font-semibold text-cyan-200 hover:text-white transition-colors"
+                      >
+                        Change
+                      </button>
+                    </div>
+
+                    <div className="mt-5 space-y-4">
                       <div data-form-field data-step-stagger>
                         <label htmlFor="book-full-name" className="block text-[13px] font-medium text-white/90">
                           Full Name <span className="text-cyan-200">*</span>
@@ -926,55 +1146,37 @@ export function BookAppointmentContent({
                         )}
                       </div>
 
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div data-form-field data-step-stagger>
-                          <label htmlFor="book-phone" className="block text-[13px] font-medium text-white/90">
-                            Phone Number <span className="text-cyan-200">*</span>
-                          </label>
-                          <input
-                            id="book-phone"
-                            type="tel"
-                            autoComplete="tel"
-                            value={patient.phone}
-                            onChange={(e) => {
-                              setPatient((p) => ({ ...p, phone: e.target.value }));
-                              if (errors.phone) setErrors((er) => ({ ...er, phone: undefined }));
-                            }}
-                            aria-invalid={Boolean(errors.phone)}
-                            placeholder="e.g. 094923 44288"
-                            className="mt-1.5 w-full rounded-xl border border-white/22 bg-[#0b253f]/60 px-4 py-3 text-[14.5px] text-white placeholder:text-white/45 focus:border-cyan-200/75 focus:outline-none focus:ring-2 focus:ring-cyan-200/35"
-                          />
-                          {errors.phone && (
-                            <p className="mt-1.5 text-[12.5px] text-cyan-200">{errors.phone}</p>
-                          )}
-                        </div>
-
-                        <div data-form-field data-step-stagger>
-                          <label htmlFor="book-email" className="block text-[13px] font-medium text-white/90">
-                            Email Address{" "}
-                            <span className="text-white/55 font-normal">(optional)</span>
-                          </label>
-                          <input
-                            id="book-email"
-                            type="email"
-                            autoComplete="email"
-                            value={patient.email}
-                            onChange={(e) => {
-                              setPatient((p) => ({ ...p, email: e.target.value }));
-                              if (errors.email) setErrors((er) => ({ ...er, email: undefined }));
-                            }}
-                            aria-invalid={Boolean(errors.email)}
-                            placeholder="you@example.com"
-                            className="mt-1.5 w-full rounded-xl border border-white/22 bg-[#0b253f]/60 px-4 py-3 text-[14.5px] text-white placeholder:text-white/45 focus:border-cyan-200/75 focus:outline-none focus:ring-2 focus:ring-cyan-200/35"
-                          />
-                          {errors.email && (
-                            <p className="mt-1.5 text-[12.5px] text-cyan-200">{errors.email}</p>
-                          )}
-                        </div>
+                      <div data-form-field data-step-stagger>
+                        <label htmlFor="book-phone" className="block text-[13px] font-medium text-white/90">
+                          Phone Number <span className="text-cyan-200">*</span>
+                        </label>
+                        <input
+                          id="book-phone"
+                          type="tel"
+                          autoComplete="tel"
+                          value={patient.phone}
+                          onChange={(e) => {
+                            setPatient((p) => ({ ...p, phone: e.target.value }));
+                            if (errors.phone) setErrors((er) => ({ ...er, phone: undefined }));
+                          }}
+                          aria-invalid={Boolean(errors.phone)}
+                          placeholder="e.g. 094923 44288"
+                          className="mt-1.5 w-full rounded-xl border border-white/22 bg-[#0b253f]/60 px-4 py-3 text-[14.5px] text-white placeholder:text-white/45 focus:border-cyan-200/75 focus:outline-none focus:ring-2 focus:ring-cyan-200/35"
+                        />
+                        {errors.phone && (
+                          <p className="mt-1.5 text-[12.5px] text-cyan-200">{errors.phone}</p>
+                        )}
                       </div>
                     </div>
 
-                    <div className="mt-8 flex justify-end">
+                    <div className="mt-8 flex items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={handleBack}
+                        className="cursor-pointer rounded-full border border-white/24 bg-white/10 px-6 py-3 text-[13.5px] font-medium text-white transition-colors hover:bg-white/18"
+                      >
+                        ← Back
+                      </button>
                       <button
                         type="button"
                         onClick={handleNext}
@@ -985,10 +1187,10 @@ export function BookAppointmentContent({
                       </button>
                     </div>
                   </div>
-                ) : step === 2 ? (
+                ) : step === 3 ? (
                   <div>
                     <h3 className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.02em] text-white">
-                      Step 2 — Select Treatment
+                      Step 3 — Select Treatment
                     </h3>
                     <p className="mt-1.5 text-[14px] text-white/78">
                       Choose the primary dental service you would like to discuss.
@@ -1059,10 +1261,10 @@ export function BookAppointmentContent({
                       </button>
                     </div>
                   </div>
-                ) : step === 3 ? (
+                ) : step === 4 ? (
                   <div>
                     <h3 className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.02em] text-white">
-                      Step 3 — Select Appointment Date
+                      Step 4 — Select Appointment Date
                     </h3>
                     <p className="mt-1.5 text-[14px] text-white/78">
                       Choose an upcoming day from Monday to Saturday (clinic is closed on Sundays).
@@ -1103,11 +1305,11 @@ export function BookAppointmentContent({
                       </button>
                     </div>
                   </div>
-                ) : step === 4 ? (
+                ) : step === 5 ? (
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.02em] text-white">
-                        Step 4 — Select Preferred Time
+                        Step 5 — Select Preferred Time
                       </h3>
 
                       {availabilityStatus === "loading" ? (
@@ -1291,7 +1493,7 @@ export function BookAppointmentContent({
                     </div>
 
                     <h3 className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.02em] text-white">
-                      Step 5 — Additional Info &amp; Review
+                      Step 6 — Additional Info &amp; Review
                     </h3>
                     <p className="mt-1.5 text-[14px] text-white/78">
                       Add any optional notes for your visit and verify your selected appointment
@@ -1356,20 +1558,36 @@ export function BookAppointmentContent({
                     {submitAlert && (
                       <div
                         role="alert"
-                        className={`mt-5 rounded-2xl border px-4 py-3.5 text-[13.5px] leading-[1.55] ${
-                          submitAlert.kind === "duplicate"
-                            ? "border-cyan-200/45 bg-[#0e3254]/85 text-cyan-50 shadow-[0_12px_30px_rgba(8,29,51,0.28)]"
+                        className={`mt-5 rounded-2xl border px-4 py-4 text-[13.5px] leading-[1.55] ${
+                          submitAlert.kind === "duplicate" ||
+                          submitAlert.kind === "duplicate-email"
+                            ? "border-cyan-200/45 bg-[#0e3254]/88 text-cyan-50 shadow-[0_12px_30px_rgba(8,29,51,0.28)]"
                             : "border-rose-300/45 bg-rose-950/55 text-rose-100"
                         }`}
                       >
                         {submitAlert.title && (
-                          <p className="font-semibold text-white">
+                          <p className="text-[15px] font-semibold text-white">
                             {submitAlert.title}
                           </p>
                         )}
-                        <p className={submitAlert.title ? "mt-1 text-cyan-100/90" : ""}>
+                        <p className={submitAlert.title ? "mt-1.5 text-cyan-100/90" : ""}>
                           {submitAlert.message}
                         </p>
+                        {submitAlert.kind === "duplicate-email" && (
+                          <div className="mt-4 flex flex-wrap items-center gap-3">
+                            <Link
+                              href={
+                                submitAlert.loginEmail
+                                  ? `/login?email=${encodeURIComponent(submitAlert.loginEmail)}`
+                                  : "/login"
+                              }
+                              className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#38bdf8] via-[#0ea5e9] to-[#06b6d4] px-6 py-2.5 text-[13.5px] font-semibold text-white shadow-[0_8px_24px_rgba(6,182,212,0.35)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"
+                            >
+                              <span>Sign In</span>
+                              <span aria-hidden="true">→</span>
+                            </Link>
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -1458,6 +1676,12 @@ export function BookAppointmentContent({
                   Selected So Far
                 </p>
                 <dl className="mt-3.5 space-y-3 text-[13.5px]">
+                  <div className="flex justify-between gap-3 border-b border-white/10 pb-2">
+                    <dt className="text-white/60">Email</dt>
+                    <dd className="font-medium text-white text-right truncate max-w-[180px]">
+                      {patient.email.trim() || "—"}
+                    </dd>
+                  </div>
                   <div className="flex justify-between gap-3 border-b border-white/10 pb-2">
                     <dt className="text-white/60">Patient</dt>
                     <dd className="font-medium text-white text-right truncate max-w-[180px]">

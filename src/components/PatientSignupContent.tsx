@@ -759,20 +759,37 @@ function ClerkSignupFlow() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const oauthError = params.get("oauth_error");
-    if (!oauthError) return;
-    params.delete("oauth_error");
-    const nextSearch = params.toString();
-    window.history.replaceState(
-      null,
-      "",
-      window.location.pathname + (nextSearch ? `?${nextSearch}` : "")
-    );
+    const prefillEmail = params.get("email")?.trim().toLowerCase() ?? "";
+    const hasPrefillEmail =
+      prefillEmail.length > 0 &&
+      prefillEmail.length <= 160 &&
+      EMAIL_REGEX.test(prefillEmail);
+
+    if (!oauthError && !hasPrefillEmail) return;
+
+    if (oauthError) {
+      params.delete("oauth_error");
+      const nextSearch = params.toString();
+      window.history.replaceState(
+        null,
+        "",
+        window.location.pathname + (nextSearch ? `?${nextSearch}` : "")
+      );
+    }
+
     const timer = window.setTimeout(() => {
-      setServerError({
-        code: "oauth_error",
-        message: oauthError,
-        isExistingAccount: false,
-      });
+      if (hasPrefillEmail) {
+        setValues((prev) =>
+          prev.email.trim().length === 0 ? { ...prev, email: prefillEmail } : prev
+        );
+      }
+      if (oauthError) {
+        setServerError({
+          code: "oauth_error",
+          message: oauthError,
+          isExistingAccount: false,
+        });
+      }
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);

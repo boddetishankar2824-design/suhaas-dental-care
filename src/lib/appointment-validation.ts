@@ -41,6 +41,14 @@ export function getClinicCurrentDateTime(): {
   };
 }
 
+export function normalizeEmail(rawEmail: string): string {
+  return rawEmail.trim().toLowerCase();
+}
+
+export function escapeSqlLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
 export function parseValidIsoDate(rawDate: string): {
   valid: boolean;
   isSunday: boolean;

@@ -3,7 +3,9 @@ import { DOCTOR_PROFILE } from "@/data/appointment";
 import {
   ALLOWED_TIME_SLOTS,
   ALLOWED_TREATMENTS,
+  escapeSqlLikePattern,
   getClinicCurrentDateTime,
+  normalizeEmail,
   parseValidIsoDate,
 } from "@/lib/appointment-validation";
 import {
@@ -21,18 +23,32 @@ const MAX_NOTES_CHARS = 1000;
 
 // Best-effort per-instance burst throttle; production multi-instance limits on
 // Vercel should also use persistent distributed rate limiting (e.g., Upstash/WAF).
-const RATE_WINDOW_MS = 10 * 60 * 1000;
-const RATE_MAX_REQUESTS = 8;
+const RATE_WINDOW_MS = 5 * 60 * 1000;
+const RATE_MAX_REQUESTS = 15;
 const ipSubmissionLog = new Map<string, number[]>();
 
 // Per-instance in-flight guards preventing simultaneous double-submits or
 // concurrent same-slot collisions alongside DB partial unique indexes.
+const inFlightEmailKeys = new Set<string>();
 const inFlightPhoneSlotKeys = new Set<string>();
 const inFlightActiveSlotKeys = new Set<string>();
 
 function normalizePhoneNumber(rawPhone: string): string {
   const digits = rawPhone.replace(/\D/g, "");
   return digits.length > 10 ? digits.slice(-10) : digits;
+}
+
+function duplicateEmailAppointmentResponse() {
+  return NextResponse.json(
+    {
+      success: false,
+      code: "DUPLICATE_EMAIL_APPOINTMENT",
+      message: "You have already booked an appointment with us!",
+      detail:
+        "Create an account using the same email address to access your appointment details and continue with the next steps.",
+    },
+    { status: 409, headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 function duplicateAppointmentResponse() {
@@ -68,8 +84,12 @@ function getClientIp(request: NextRequest): string {
   return request.headers.get("x-real-ip")?.trim() || "unknown";
 }
 
+function isLoopbackIp(ip: string): boolean {
+  return ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1";
+}
+
 function isBurstLimited(ip: string): boolean {
-  if (ip === "unknown") return false;
+  if (ip === "unknown" || isLoopbackIp(ip)) return false;
   const now = Date.now();
   const cutoff = now - RATE_WINDOW_MS;
   const recent = (ipSubmissionLog.get(ip) ?? []).filter((ts) => ts > cutoff);
@@ -190,7 +210,7 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         );
       }
-      cleanEmail = rawEmail;
+      cleanEmail = normalizeEmail(rawEmail);
     }
 
     // 4. Validate treatment against exact clinic options
@@ -337,11 +357,14 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 10. Pre-check active slot state: duplicate same-phone (pending/confirmed) & any-patient active slot conflict
+    // 10. Pre-check active booking state: normalized active email, phone+slot, & active slot conflict
     const normalizedPhone = normalizePhoneNumber(rawPhone);
     const phoneSlotKey = `${normalizedPhone}|${preferredDate}|${preferredTime}`;
     const activeSlotKey = `${preferredDate}|${preferredTime}`;
 
+    if (cleanEmail && inFlightEmailKeys.has(cleanEmail)) {
+      return duplicateEmailAppointmentResponse();
+    }
     if (inFlightPhoneSlotKeys.has(phoneSlotKey)) {
       return duplicateAppointmentResponse();
     }
@@ -349,10 +372,38 @@ export async function POST(request: NextRequest) {
       return slotAlreadyBookedResponse();
     }
 
+    if (cleanEmail) {
+      inFlightEmailKeys.add(cleanEmail);
+    }
     inFlightPhoneSlotKeys.add(phoneSlotKey);
     inFlightActiveSlotKeys.add(activeSlotKey);
 
     try {
+      if (cleanEmail) {
+        const { data: emailRows, error: emailCheckError } = await adminClient
+          .from("appointments")
+          .select("id, email, status")
+          .in("status", ["pending", "confirmed"])
+          .ilike("email", escapeSqlLikePattern(cleanEmail));
+
+        if (emailCheckError) {
+          return NextResponse.json(
+            {
+              error:
+                "Unable to verify your existing appointments right now. Please try again or call 094923 44288.",
+            },
+            { status: 503 }
+          );
+        }
+
+        const hasActiveEmailBooking = (emailRows ?? []).some(
+          (row) => row.email && normalizeEmail(row.email) === cleanEmail
+        );
+        if (hasActiveEmailBooking) {
+          return duplicateEmailAppointmentResponse();
+        }
+      }
+
       const { data: slotRows, error: conflictCheckError } = await adminClient
         .from("appointments")
         .select("id, phone, status")
@@ -405,6 +456,9 @@ export async function POST(request: NextRequest) {
       if (insertError) {
         if (insertError.code === "23505") {
           const errText = `${insertError.message ?? ""} ${insertError.details ?? ""}`;
+          if (errText.includes("idx_appointments_active_email_unique")) {
+            return duplicateEmailAppointmentResponse();
+          }
           if (errText.includes("idx_appointments_active_phone_slot_unique")) {
             return duplicateAppointmentResponse();
           }
@@ -448,6 +502,9 @@ export async function POST(request: NextRequest) {
         }
       );
     } finally {
+      if (cleanEmail) {
+        inFlightEmailKeys.delete(cleanEmail);
+      }
       inFlightPhoneSlotKeys.delete(phoneSlotKey);
       inFlightActiveSlotKeys.delete(activeSlotKey);
     }
